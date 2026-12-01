@@ -1,0 +1,153 @@
+/* ============ COLORES Y TIPOGRAFÍA (cambia aquí para personalizar) ============ */
+:root{
+  --bg:#F1F4F9; --surface:#fff; --ink:#101828; --on-ink:#fff; --hero:#101828;
+  --muted:#566275; --line:#DCE2EB; --danger:#B42318; --dl-text:#fff;
+  --word:#2B579A; --excel:#1E7B45; --ppt:#D35230;      /* azul / verde / naranja */
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --pad:clamp(1rem,4vw,3rem);
+}
+/* Modo oscuro automático según el dispositivo del visitante */
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0B111B;--surface:#141C2A;--ink:#EAF0F9;--on-ink:#0B111B;--hero:#0F1726;
+    --muted:#98A5BA;--line:#26324A;--danger:#F97066;--dl-text:#0B111B;
+    --word:#6C9BEA;--excel:#4FBF83;--ppt:#F0805E}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:400 1.05rem/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{font-family:var(--display);margin:0}
+:focus-visible{outline:3px solid #5B8DEF;outline-offset:2px}
+
+/* ============ ENCABEZADO (banda oscura de ancho completo) ============ */
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.5rem;
+  background:var(--hero);color:#fff;
+  padding:clamp(2rem,5vw,4rem) max(var(--pad),calc((100% - 1600px)/2 + var(--pad))) 6.5rem}
+.top h1{font-size:clamp(2.2rem,5.5vw,4.2rem);font-weight:800;line-height:1.02;letter-spacing:-.03em;max-width:16ch}
+.top p{margin:1rem 0 0;color:#AEB9CB;font-size:1.2rem;max-width:42ch}
+.top .btn.ghost{color:#fff;border-color:#3A4A63;background:transparent}
+.top .btn.ghost:hover{background:rgba(255,255,255,.1)}
+main{padding:0 var(--pad) 4rem;max-width:1600px;margin:-4rem auto 0;position:relative}
+
+/* ============ BOTONES ============ */
+.btn{font:600 1rem/1 inherit;font-family:inherit;border:2px solid transparent;border-radius:12px;
+  padding:.95rem 1.4rem;cursor:pointer;transition:transform .12s,background .12s,border-color .12s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--ink);color:var(--on-ink)}
+.btn.primary:hover{opacity:.88}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink);white-space:nowrap}
+.btn.ghost:hover{border-color:var(--ink)}
+.btn.danger{color:var(--danger)}
+.btn[disabled]{opacity:.5;pointer-events:none}
+
+/* ============ BARRA FLOTANTE: BÚSQUEDA + FILTROS ============ */
+.tools{position:sticky;top:.75rem;z-index:5;display:grid;gap:.9rem;
+  background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:1rem;
+  box-shadow:0 10px 30px rgba(16,24,40,.14)}
+#search{width:100%;font:inherit;font-size:1.3rem;padding:1.15rem 1.3rem 1.15rem 3.6rem;border:2px solid transparent;
+  border-radius:14px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%238793A6' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 1.2rem center no-repeat;
+  color:var(--ink)}
+#search:focus{border-color:var(--ink);outline:none}
+.chips{display:flex;gap:.6rem;flex-wrap:wrap}
+.chip{font:600 1rem inherit;font-family:inherit;padding:.75rem 1.3rem;border-radius:999px;border:2px solid var(--line);
+  background:transparent;color:var(--ink);cursor:pointer}
+.chip:hover{border-color:var(--ink)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.count{color:var(--muted);margin:1.6rem 0 .9rem;font-weight:600}
+
+/* ============ TARJETAS ============ */
+.grid{display:grid;gap:1.6rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.card{--c:var(--word);--l:"W";display:flex;flex-direction:column;background:var(--surface);
+  border:1px solid var(--line);border-radius:22px;overflow:hidden;transition:transform .18s,border-color .18s}
+.card.excel{--c:var(--excel);--l:"X"} .card.ppt{--c:var(--ppt);--l:"P"}
+.card:hover{transform:translateY(-4px);border-color:var(--c)}
+.thumb{position:relative;overflow:hidden;display:flex;align-items:flex-start;justify-content:space-between;
+  min-height:150px;padding:1.4rem 1.5rem;background:color-mix(in srgb,var(--c) 14%,var(--surface))}
+.thumb::after{content:var(--l);position:absolute;right:-.3rem;bottom:-2.2rem;font:800 10rem/1 var(--display);
+  color:transparent;-webkit-text-stroke:2px color-mix(in srgb,var(--c) 30%,transparent);pointer-events:none}
+.thumb svg{position:relative;z-index:1;width:64px;height:78px;color:var(--c);
+  filter:drop-shadow(0 8px 12px color-mix(in srgb,var(--c) 35%,transparent))}
+.badge{position:relative;z-index:1;font:800 .95rem var(--display);color:var(--c);background:var(--surface);
+  padding:.4rem .85rem;border-radius:999px}
+.body{padding:1.4rem 1.5rem 1.5rem;display:flex;flex-direction:column;gap:.7rem;flex:1}
+.body h3{font-size:1.4rem;font-weight:800;line-height:1.2;letter-spacing:-.01em}
+.body p{margin:0;color:var(--muted);flex:1}
+.meta{font-size:.92rem;color:var(--muted)}
+.dl{display:block;text-align:center;text-decoration:none;background:var(--c);color:var(--dl-text);
+  font-weight:700;font-size:1.15rem;padding:1.1rem;border-radius:14px;margin-top:.5rem}
+.dl:hover{filter:brightness(1.08)}
+.adm{display:flex;gap:.6rem}
+.adm .btn{flex:1;padding:.75rem}
+.empty{text-align:center;color:var(--muted);padding:3.5rem 1rem;font-size:1.15rem;
+  border:2px dashed var(--line);border-radius:22px;margin-top:1rem}
+
+/* ============ PANEL DE ADMINISTRADOR ============ */
+.panel{background:var(--surface);border:1px solid var(--line);border-top:6px solid var(--ink);border-radius:22px;
+  padding:clamp(1.2rem,3vw,2rem);margin:0 0 1.6rem;box-shadow:0 10px 30px rgba(16,24,40,.14)}
+.panel h2{font-size:1.6rem;font-weight:800}
+.panel form{display:grid;gap:1.2rem;margin-top:1.2rem;grid-template-columns:1fr}
+@media(min-width:860px){.panel form{grid-template-columns:1fr 1fr}.actions,progress{grid-column:1/-1}}
+.drop{display:flex;flex-direction:column;justify-content:center;gap:.4rem;text-align:center;min-height:210px;
+  border:2.5px dashed var(--line);border-radius:18px;padding:1.5rem;cursor:pointer;background:var(--bg);transition:border-color .15s}
+.drop::before{content:"";width:56px;height:56px;margin:0 auto .5rem;border-radius:50%;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' fill='none' stroke='%238793A6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 18V5m0 0-6 6m6-6 6 6M4 21h18'/%3E%3C/svg%3E") center no-repeat}
+.drop span{color:var(--muted);font-size:.95rem}
+.drop:hover,.drop.over{border-color:var(--ink)}
+.fields{display:grid;gap:1rem}
+label{display:grid;gap:.4rem;font-weight:600}
+input[type=text],input[type=password],textarea{font:inherit;font-weight:400;padding:.9rem 1rem;color:var(--ink);
+  background:var(--bg);border:2px solid transparent;border-radius:12px;width:100%}
+input:focus,textarea:focus{border-color:var(--ink);outline:none}
+.actions{display:flex;gap:.8rem;flex-wrap:wrap}
+progress{width:100%;height:10px;accent-color:var(--ink)}
+
+/* ============ DIÁLOGO Y AVISOS ============ */
+dialog{border:0;border-radius:22px;padding:1.8rem;width:min(92vw,420px);background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgba(8,12,20,.6)}
+dialog h2{font-size:1.5rem;margin-bottom:.3rem}
+dialog form{display:grid;gap:1.1rem}
+.err{color:var(--danger);margin:0;font-size:.95rem}
+#toast{position:fixed;left:50%;bottom:1.5rem;transform:translate(-50%,150%);background:var(--ink);color:var(--on-ink);
+  padding:.9rem 1.4rem;border-radius:12px;transition:transform .25s;z-index:10;max-width:90vw;font-weight:600}
+#toast.show{transform:translate(-50%,0)}
+
+@media(max-width:560px){.top{flex-direction:column;padding-bottom:6rem}.thumb::after{font-size:8rem}}
+@media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}
+
+/* ============ ANIMACIONES ============ */
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+@keyframes pop{from{opacity:0;transform:scale(.94)}}
+@keyframes drop-in{from{opacity:0;transform:translateY(-16px) scaleY(.96)}}
+@keyframes glow{30%{box-shadow:0 0 0 7px color-mix(in srgb,var(--c) 35%,transparent)}}
+@keyframes bob{50%{transform:translateY(3px)}}
+@keyframes pulse{50%{transform:scale(1.015)}}
+@keyframes out{to{opacity:0;transform:scale(.9) translateY(10px)}}
+/* Entrada del encabezado */
+.top h1{animation:rise .7s cubic-bezier(.2,.7,.2,1) backwards}
+.top p{animation:rise .7s .12s cubic-bezier(.2,.7,.2,1) backwards}
+.top .btn{animation:pop .6s .25s backwards}
+.tools{animation:rise .7s .2s cubic-bezier(.2,.7,.2,1) backwards}
+/* Tarjetas: entrada escalonada, nueva resaltada y salida al eliminar */
+.card.in{animation:rise .55s calc(var(--i)*60ms) cubic-bezier(.2,.7,.2,1) backwards}
+.card.fresh{animation:pop .5s backwards,glow 1.8s .3s 1}
+.card.out{animation:out .32s forwards;pointer-events:none}
+.empty{animation:pop .5s backwards}
+/* Efectos al pasar el cursor o tocar */
+.thumb svg{transition:transform .3s cubic-bezier(.3,1.6,.5,1)}
+.thumb::after{transition:transform .4s}
+.card:hover .thumb svg{transform:rotate(-6deg) scale(1.08)}
+.card:hover .thumb::after{transform:translateX(-14px) rotate(-4deg)}
+.dl{transition:filter .15s,transform .12s}
+.dl:active{transform:scale(.98)}
+.dl::before{content:"";display:inline-block;width:1.1em;height:1.1em;margin-right:.55em;vertical-align:-.15em;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v12m0 0-5-5m5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v12m0 0-5-5m5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat}
+.dl:hover::before{animation:bob .7s infinite}
+.chip{transition:background .2s,color .2s,border-color .2s,transform .15s}
+.chip:active{transform:scale(.94)}
+/* Panel de administrador y zona de arrastre */
+.panel:not([hidden]){animation:drop-in .45s cubic-bezier(.2,.7,.2,1)}
+.drop.over{animation:pulse .9s infinite}
+.drop.picked{animation:pop .4s}
+/* Aviso con botón */
+#toast{display:flex;align-items:center}
+.toast-act{margin-left:1rem;font:700 .95rem inherit;font-family:inherit;background:transparent;color:inherit;
+  border:2px solid currentColor;border-radius:8px;padding:.35rem .75rem;cursor:pointer}

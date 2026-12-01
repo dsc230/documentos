@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Biblioteca de documentos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ENCABEZADO -->
+  <header class="top">
+    <div>
+      <h1>Documentos para descargar</h1>
+      <p>Plantillas, hojas de cálculo y presentaciones listas para usar.</p>
+    </div>
+    <button id="adminBtn" class="btn ghost" type="button">Modo administrador</button>
+  </header>
+
+  <main>
+    <!-- PANEL DE ADMINISTRADOR (oculto hasta iniciar sesión) -->
+    <section id="adminPanel" class="panel" hidden>
+      <h2 id="formTitle">Publicar un documento</h2>
+      <form id="docForm">
+        <label id="drop" class="drop" for="file">
+          <strong id="dropText">Arrastra aquí tu archivo o toca para elegirlo</strong>
+          <span>Word (.docx, .doc), Excel (.xlsx, .xls) o PowerPoint (.pptx, .ppt)</span>
+          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt" hidden>
+        </label>
+        <div class="fields">
+          <label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label>
+          <label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label>
+        </div>
+        <progress id="bar" max="1" value="0" hidden></progress>
+        <div class="actions">
+          <button id="saveBtn" class="btn primary" type="submit">Publicar</button>
+          <button id="cancelBtn" class="btn ghost" type="button" hidden>Cancelar edición</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- BÚSQUEDA Y FILTROS -->
+    <section class="tools">
+      <input id="search" type="search" placeholder="Buscar por título o descripción" aria-label="Buscar documentos">
+      <div class="chips" id="chips" role="group" aria-label="Filtrar por tipo">
+        <button class="chip on" data-f="all" type="button">Todos</button>
+        <button class="chip" data-f="word" type="button">Word</button>
+        <button class="chip" data-f="excel" type="button">Excel</button>
+        <button class="chip" data-f="ppt" type="button">PowerPoint</button>
+      </div>
+    </section>
+
+    <!-- LISTA (se llena desde app.js) -->
+    <p id="count" class="count" aria-live="polite"></p>
+    <section id="grid" class="grid"></section>
+    <p id="empty" class="empty" hidden></p>
+  </main>
+
+  <!-- DIÁLOGO DE ACCESO -->
+  <dialog id="loginDlg">
+    <form id="loginForm" method="dialog">
+      <h2>Modo administrador</h2>
+      <label>Token de acceso de GitHub<input id="pass" type="password" autocomplete="off" required></label>
+      <p id="loginErr" class="err" hidden></p>
+      <div class="actions">
+        <button class="btn primary" type="submit">Entrar</button>
+        <button id="loginCancel" class="btn ghost" type="button">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status"></div>
+
+  <!-- type="module" es obligatorio para usar Firebase v10 modular -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
