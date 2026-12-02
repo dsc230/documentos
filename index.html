@@ -7,7 +7,7 @@
   <title>Biblioteca de documentos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -30,7 +30,7 @@
     @keyframes spl-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
     @keyframes spl-bar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
   </style>
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="logo.png" alt=""></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
@@ -40,6 +40,7 @@
   <header class="top">
     <div class="stage" aria-hidden="true"><canvas id="fx"></canvas><i class="fi w">W</i><i class="fi x">X</i><i class="fi p">P</i></div>
     <div>
+      <div class="eyebrow"><img src="logo.png" alt=""><span>Biblioteca de plantillas</span></div>
       <h1>Documentos para descargar</h1>
       <p>Plantillas, hojas de cálculo y presentaciones listas para usar.</p>
     </div>
@@ -104,7 +105,7 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
   <script>setTimeout(function(){var s=document.getElementById("splash");if(s)s.classList.add("hide")},8000)</script>
 </body>
 </html>

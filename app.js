@@ -130,7 +130,7 @@ function render() {
       <div class="thumb">${sheetIcon(t.letter)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
-        <div class="meta">Actualizado ${fmtDate(new Date(d.updatedAt))} · ${fmtSize(d.size)}</div>
+        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span></div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${d.id}" type="button">Editar / reemplazar</button>
@@ -473,7 +473,7 @@ const gameBtn = document.createElement("button");
 gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
 const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
-function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=1"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=2"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
 function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
 gameBtn.addEventListener("click", openGame);
 addEventListener("message", (e) => { if (e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
