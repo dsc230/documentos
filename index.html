@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,6 +14,7 @@
 
   <!-- ENCABEZADO -->
   <header class="top">
+    <div class="stage" aria-hidden="true"><canvas id="fx"></canvas><i class="fi w">W</i><i class="fi x">X</i><i class="fi p">P</i></div>
     <div>
       <h1>Documentos para descargar</h1>
       <p>Plantillas, hojas de cálculo y presentaciones listas para usar.</p>
@@ -24,6 +25,7 @@
   <main>
     <!-- PANEL DE ADMINISTRADOR (oculto hasta iniciar sesión) -->
     <section id="adminPanel" class="panel" hidden>
+      <span class="live">Sesión activa</span>
       <h2 id="formTitle">Publicar un documento</h2>
       <form id="docForm">
         <label id="drop" class="drop" for="file">
@@ -63,11 +65,13 @@
   <!-- DIÁLOGO DE ACCESO -->
   <dialog id="loginDlg">
     <form id="loginForm" method="dialog">
+      <div class="lock" aria-hidden="true"></div>
       <h2>Modo administrador</h2>
+      <p class="hint">Pega tu token de GitHub para publicar y editar documentos.</p>
       <label>Token de acceso de GitHub<input id="pass" type="password" autocomplete="off" required></label>
       <p id="loginErr" class="err" hidden></p>
       <div class="actions">
-        <button class="btn primary" type="submit">Entrar</button>
+        <button id="loginGo" class="btn primary" type="submit">Entrar</button>
         <button id="loginCancel" class="btn ghost" type="button">Cancelar</button>
       </div>
     </form>

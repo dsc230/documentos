@@ -151,3 +151,140 @@ dialog form{display:grid;gap:1.1rem}
 #toast{display:flex;align-items:center}
 .toast-act{margin-left:1rem;font:700 .95rem inherit;font-family:inherit;background:transparent;color:inherit;
   border:2px solid currentColor;border-radius:8px;padding:.35rem .75rem;cursor:pointer}
+
+/* ============ TEMA NEÓN (siempre oscuro) ============ */
+:root{--bg:#0A0F1A;--surface:#121B2C;--ink:#EAF0F9;--on-ink:#0A0F1A;--hero:#0A1020;--muted:#98A5BA;--line:#25324B;
+  --danger:#FF6B5E;--dl-text:#0A0F1A;--word:#5B93FF;--excel:#3DDC84;--ppt:#FF8A5C}
+@keyframes float{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-16px) rotate(calc(var(--r,0deg)*-1))}}
+@keyframes float2{50%{transform:translateY(-8px)}}
+@keyframes beat{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--c) 30%,transparent)}}
+
+/* Encabezado: luz que sigue al dedo + íconos flotantes + partículas */
+.top{position:relative;overflow:hidden;
+  background:radial-gradient(420px circle at var(--mx,75%) var(--my,35%),rgba(70,120,255,.38),transparent 65%),var(--hero)}
+.top>div:not(.stage),.top>button{position:relative;z-index:1}
+.top h1{text-transform:uppercase;font-size:clamp(2.1rem,6vw,4.8rem);max-width:12ch;letter-spacing:-.02em}
+.stage{position:absolute;inset:0;pointer-events:none}
+#fx{position:absolute;inset:0;width:100%;height:100%}
+.fi{position:absolute;display:grid;place-items:center;width:88px;height:88px;border-radius:24px;font:800 2.6rem var(--display);
+  font-style:normal;color:#fff;transform:rotate(var(--r,0deg));animation:float 6s ease-in-out infinite}
+.fi.w{right:24%;top:14%;--r:-8deg;background:linear-gradient(145deg,#4A86F0,#1F4DA8);box-shadow:0 0 50px -4px #3B7BFF}
+.fi.x{right:11%;top:36%;--r:7deg;background:linear-gradient(145deg,#37C47A,#13683A);box-shadow:0 0 50px -4px #2FE08A;animation-delay:-2s}
+.fi.p{right:30%;top:50%;--r:-4deg;background:linear-gradient(145deg,#F58A5F,#C03F1B);box-shadow:0 0 50px -4px #FF7A45;animation-delay:-4s}
+@media(max-width:700px){.fi{width:54px;height:54px;font-size:1.7rem;border-radius:16px}
+  .fi.w{right:5%;top:1.2rem}.fi.x{right:18%;top:4.6rem}.fi.p{right:5%;top:8.4rem}}
+
+/* Vidrio, chips y botones con brillo */
+.tools{background:rgba(18,27,44,.65);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border-color:rgba(120,160,255,.25);box-shadow:0 0 40px -10px rgba(70,120,255,.5)}
+.chip.on{box-shadow:0 0 22px -4px #fff}
+.btn.primary{box-shadow:0 0 28px -6px #7FA8FF}
+#saveBtn{padding:1.1rem 2.2rem;font-size:1.1rem}
+.adm .btn:first-child{color:var(--excel);border-color:color-mix(in srgb,var(--excel) 45%,transparent)}
+.adm .btn.danger{border-color:color-mix(in srgb,var(--danger) 45%,transparent)}
+.panel{border-top-color:#5B93FF;box-shadow:0 0 50px -10px rgba(70,120,255,.55)}
+.drop::before{animation:float2 3s ease-in-out infinite;box-shadow:0 0 34px -2px #5B93FF}
+progress{filter:drop-shadow(0 0 6px #5B93FF)}
+
+/* Tarjetas de neón con inclinación 3D */
+.card{position:relative;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .15s ease-out,box-shadow .3s;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 35%,transparent),0 18px 50px -20px color-mix(in srgb,var(--c) 75%,transparent)}
+.card:hover{transform:perspective(900px) translateY(-6px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  box-shadow:0 0 0 1px var(--c),0 24px 60px -16px color-mix(in srgb,var(--c) 90%,transparent)}
+.card::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .3s;
+  background:radial-gradient(260px circle at var(--px,50%) var(--py,0%),rgba(255,255,255,.14),transparent 60%)}
+.card:hover::before{opacity:1}
+.tag{position:absolute;left:1.5rem;bottom:1rem;z-index:1;background:var(--c);color:var(--dl-text);
+  font:800 .8rem var(--display);padding:.3rem .75rem;border-radius:999px;animation:beat 1.8s infinite}
+.dl{box-shadow:0 8px 24px -8px var(--c)}
+
+/* ============ DESCARGA ANIMADA ============ */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+@keyframes slide{from{background-position:-40% 0}to{background-position:140% 0}}
+@keyframes ping{75%,100%{transform:scale(2.4);opacity:0}}
+.dl{position:relative;overflow:hidden}
+.dl::before,.dl .lbl{position:relative;z-index:1}
+.dl .fill{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .25s ease-out;
+  background:linear-gradient(90deg,rgba(255,255,255,.15),rgba(255,255,255,.45))}
+.dl.busy{pointer-events:none}
+.dl.busy::before{animation:bob .6s infinite}
+.dl.done{background:#3DDC84}
+.dl.done::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12 5 5L20 6'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 12 5 5L20 6'/%3E%3C/svg%3E");animation:none}
+
+/* ============ ACCESO DE ADMINISTRADOR ============ */
+dialog{border:1px solid rgba(120,160,255,.35);box-shadow:0 0 70px -10px rgba(70,120,255,.7)}
+dialog[open]{animation:pop .3s cubic-bezier(.2,.7,.2,1)}
+dialog::backdrop{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog form{text-align:center}
+dialog form.shake{animation:shake .4s}
+dialog .hint{margin:0;color:var(--muted);font-size:.95rem}
+dialog label{text-align:left}
+.lock{width:68px;height:68px;margin:0 auto .3rem;border-radius:20px;animation:float2 3s ease-in-out infinite;
+  background:#16233D url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' fill='none' stroke='%237FA8FF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='14' width='20' height='13' rx='3'/%3E%3Cpath d='M10 14V10a6 6 0 0 1 12 0v4'/%3E%3C/svg%3E") center no-repeat;
+  box-shadow:0 0 40px -4px #5B93FF}
+.btn.busy::before{content:"";display:inline-block;width:1em;height:1em;margin-right:.6em;vertical-align:-.15em;
+  border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+.live{display:inline-flex;align-items:center;gap:.5rem;margin-bottom:.6rem;font-size:.85rem;font-weight:700;color:var(--excel);
+  background:color-mix(in srgb,var(--excel) 14%,transparent);padding:.3rem .8rem;border-radius:999px}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--excel);box-shadow:0 0 0 0 var(--excel);animation:ping 1.6s infinite}
+
+/* ============ ARCHIVO ELEGIDO Y PUBLICACIÓN ============ */
+.drop[data-t=word]{--c:var(--word)} .drop[data-t=excel]{--c:var(--excel)} .drop[data-t=ppt]{--c:var(--ppt)}
+.drop.over{border-color:#5B93FF;box-shadow:0 0 44px -6px #5B93FF;background:rgba(91,147,255,.1)}
+.drop.picked{border-style:solid;border-color:var(--c);box-shadow:0 0 36px -8px var(--c);
+  background:color-mix(in srgb,var(--c) 10%,var(--bg))}
+.drop.picked::before{animation:pop .4s;background:var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 5 5L21 7'/%3E%3C/svg%3E") center no-repeat;
+  box-shadow:0 0 30px -2px var(--c)}
+.drop.picked strong{color:var(--c)}
+progress{appearance:none;-webkit-appearance:none;height:8px;border-radius:99px;overflow:hidden;border:0;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:#5B93FF}
+progress:indeterminate{background:linear-gradient(90deg,transparent,#5B93FF,transparent) -40% 0/40% 100% no-repeat var(--line);animation:slide 1.1s linear infinite}
+#toast{border:1px solid rgba(120,160,255,.4);box-shadow:0 0 30px -6px #5B93FF}
+dialog .actions{justify-content:center}
+
+/* ============ EFECTOS AL PRESIONAR ============ */
+@keyframes rip{to{transform:scale(1);opacity:0}}
+@keyframes ringout{from{transform:translate(-50%,-50%) scale(.2);opacity:.9}to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+.btn,.chip{position:relative;overflow:hidden}
+.rip{position:absolute;border-radius:50%;background:rgba(160,190,255,.55);transform:scale(0);animation:rip .65s ease-out;pointer-events:none}
+.ring{position:fixed;z-index:50;width:90px;height:90px;border-radius:50%;pointer-events:none;
+  border:2px solid rgba(127,168,255,.9);box-shadow:0 0 22px rgba(91,147,255,.7);animation:ringout .55s ease-out forwards}
+#confetti{position:fixed;inset:0;z-index:60;pointer-events:none}
+.card:active{transform:perspective(900px) scale(.985)}
+.sfx{position:fixed;right:1rem;bottom:1rem;z-index:9;width:52px;height:52px;border-radius:50%;padding:0;cursor:pointer;
+  border:1px solid rgba(120,160,255,.35);background:rgba(18,27,44,.75) center/26px no-repeat;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 0 28px -6px #5B93FF;transition:transform .15s}
+.sfx:active{transform:scale(.9)}
+.sfx[data-on=true]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' fill='none' stroke='%237FA8FF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10v6h4l6 5V5l-6 5z'/%3E%3Cpath d='M18 9a5 5 0 0 1 0 8M21 6a9 9 0 0 1 0 14'/%3E%3C/svg%3E")}
+.sfx[data-on=false]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' fill='none' stroke='%238793A6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10v6h4l6 5V5l-6 5z'/%3E%3Cpath d='m18 10 6 6m0-6-6 6'/%3E%3C/svg%3E");box-shadow:none}
+
+/* ============ DESCARGA CON PERSONAJES ============ */
+@keyframes stride{from{transform:rotate(-34deg)}to{transform:rotate(34deg)}}
+@keyframes walkbob{to{transform:translateY(-3px)}}
+@keyframes scribble{from{transform:rotate(-7deg)}to{transform:rotate(9deg) translateY(-3px)}}
+@keyframes hop{to{transform:translateY(-6px)}}
+.dl{display:flex;align-items:center;justify-content:center;height:60px;padding:0 1rem;
+  transition:height .35s cubic-bezier(.2,.7,.2,1),filter .15s,transform .12s}
+.walk{display:none;position:absolute;left:14px;right:14px;top:8px;height:56px;color:var(--dl-text)}
+.dl.busy:not(.done){height:118px;flex-direction:column;justify-content:flex-end;padding-bottom:.85rem}
+.dl.busy:not(.done)::before{display:none}
+.dl.busy:not(.done) .walk{display:block}
+.dl.busy .lbl{font-size:.95rem}
+.ch{position:absolute;bottom:6px;width:44px;height:50px;left:calc(var(--p,0)*(100% - 44px));transition:left .1s linear;overflow:visible}
+.walk::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(var(--p,0)*100%);opacity:.5;transition:width .1s linear;
+  background:radial-gradient(circle,currentColor 2px,transparent 2.6px) 0 0/12px 3px repeat-x}
+.card.word .walk::after{background:repeating-linear-gradient(90deg,currentColor 0 7px,transparent 7px 11px)}
+.card.excel .walk::after{height:10px;opacity:.3;background:repeating-linear-gradient(90deg,currentColor 0 12px,transparent 12px 14px)}
+/* PowerPoint: un personaje camina cargando su diapositiva */
+.wb{animation:walkbob .25s ease-in-out infinite alternate}
+.leg{transform-origin:24px 37px;animation:stride .5s ease-in-out infinite alternate}
+.leg.r{animation-direction:alternate-reverse}
+/* Word: un lápiz va escribiendo una línea de texto */
+.wr{transform-origin:8px 48px;animation:scribble .3s ease-in-out infinite alternate}
+.card.word .ch{bottom:3px}
+/* Excel: una bolita Σ rueda y salta llenando celdas */
+.card.excel .ch{bottom:8px;animation:hop .4s ease-in-out infinite alternate}
+.ro{transform-origin:24px 24px;animation:spin .7s linear infinite}

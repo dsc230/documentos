@@ -117,11 +117,11 @@ function render() {
   $("grid").innerHTML = list.map((d, i) => {
     const t = TYPES[d.ext] || TYPES.docx;
     return `<article class="card ${t.key}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${d.id}" style="--i:${Math.min(i, 12)}">
-      <div class="thumb">${sheetIcon(t.letter)}<span class="badge">${t.label} .${esc(d.ext)}</span></div>
+      <div class="thumb">${sheetIcon(t.letter)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
         <div class="meta">Actualizado ${fmtDate(new Date(d.updatedAt))} · ${fmtSize(d.size)}</div>
-        <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" target="_blank" rel="noopener">Descargar</a>
+        <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${d.id}" type="button">Editar / reemplazar</button>
           <button class="btn ghost danger" data-act="del" data-id="${d.id}" type="button">Eliminar</button></div>` : ""}
@@ -163,8 +163,14 @@ $("loginCancel").addEventListener("click", () => $("loginDlg").close());
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   token = $("pass").value.trim();
-  if (await verifyToken()) { localStorage.setItem("gh_token", token); $("loginDlg").close(); setAdmin(true); }
-  else { token = ""; $("loginErr").textContent = "Token no válido o sin permiso de escritura en este repositorio."; $("loginErr").hidden = false; }
+  const go = $("loginGo"); go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
+  const ok = await verifyToken();
+  go.disabled = false; go.classList.remove("busy"); go.textContent = "Entrar";
+  if (ok) { localStorage.setItem("gh_token", token); $("loginDlg").close(); setAdmin(true); toast("Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60); }
+  else {
+    token = ""; $("loginErr").textContent = "Token no válido o sin permiso de escritura en este repositorio."; $("loginErr").hidden = false;
+    const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); SFX.play("error");   // sacudida de error
+  }
 });
 if (token) verifyToken().then((ok) => ok ? setAdmin(true) : (token = "", localStorage.removeItem("gh_token")));
 
@@ -174,7 +180,7 @@ function setFile(file) {
   if (!TYPES[ext(file.name)]) return toast("Solo se aceptan .docx, .doc, .xlsx, .xls, .pptx o .ppt");
   if (file.size > 50 * 1048576) return toast("El archivo supera 50 MB");
   picked = file;
-  $("drop").classList.remove("picked"); void $("drop").offsetWidth; $("drop").classList.add("picked");
+  $("drop").classList.remove("picked"); void $("drop").offsetWidth; $("drop").classList.add("picked"); $("drop").dataset.t = TYPES[ext(file.name)].key; SFX.play("pick");
   $("dropText").textContent = `${file.name} (${fmtSize(file.size)})`;
   if (!$("title").value) $("title").value = file.name.replace(/\.[^.]+$/, "");
 }
@@ -187,7 +193,7 @@ function resetForm() {
   editing = null; picked = null; $("docForm").reset(); $("bar").hidden = true;
   $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo";
   $("formTitle").textContent = "Publicar un documento"; $("saveBtn").textContent = "Publicar";
-  $("cancelBtn").hidden = true; $("saveBtn").disabled = false; $("drop").classList.remove("picked");
+  $("cancelBtn").hidden = true; $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("drop").classList.remove("picked");
 }
 $("cancelBtn").addEventListener("click", resetForm);
 
@@ -197,6 +203,7 @@ $("docForm").addEventListener("submit", async (e) => {
   const title = $("title").value.trim(), description = $("desc").value.trim();
   if (!editing && !picked) return toast("Elige un archivo para publicar");
   if (!title) return toast("Escribe un título");
+  $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo archivo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
   try {
     const patch = { title, description, updatedAt: new Date().toISOString() };
@@ -214,12 +221,12 @@ $("docForm").addEventListener("submit", async (e) => {
       const nd = { id: crypto.randomUUID(), ...patch };
       freshId = nd.id; setTimeout(() => (freshId = null), 2500);
       await mutate((l) => [nd, ...l], "Publicar " + title);
-      toast("Publicado", { label: "Eliminar", fn: () => del(nd) });
+      toast("Publicado", { label: "Eliminar", fn: () => del(nd) }); SFX.play("success"); burst(innerWidth / 2, innerHeight / 2.5, 100);
     }
     resetForm();
   } catch (err) {
     console.error(err); toast("Error al guardar. Revisa que tu token tenga permiso Contents: Read and write.");
-    $("saveBtn").disabled = false; $("bar").hidden = true;
+    $("saveBtn").disabled = false; $("bar").hidden = true; $("saveBtn").classList.remove("busy"); $("saveBtn").textContent = editing ? "Guardar cambios" : "Publicar";
   }
 });
 
@@ -242,7 +249,7 @@ async function del(d) {
   if (card) { card.classList.add("out"); await new Promise((r) => setTimeout(r, 320)); }
   try {
     await mutate((l) => l.filter((x) => x.id !== d.id), "Eliminar " + d.title);
-    await removeFile(d.path); toast("Eliminado");
+    await removeFile(d.path); toast("Eliminado"); SFX.play("del");
   } catch { card?.classList.remove("out"); toast("No se pudo eliminar"); }
 }
 
@@ -276,3 +283,173 @@ load();
      60 por hora por visitante, más que suficiente para este uso.
    · Límite recomendado por archivo: 50 MB.
    ===================================================================== */
+
+/* =====================================================================
+   EFECTOS VISUALES (luz, inclinación 3D y partículas)
+   ===================================================================== */
+const heroEl = document.querySelector(".top");
+heroEl.addEventListener("pointermove", (e) => {            // luz que sigue al dedo / cursor
+  const r = heroEl.getBoundingClientRect();
+  heroEl.style.setProperty("--mx", e.clientX - r.left + "px"); heroEl.style.setProperty("--my", e.clientY - r.top + "px");
+});
+$("grid").addEventListener("pointermove", (e) => {         // tarjetas que se inclinan en 3D
+  const c = e.target.closest(".card"); if (!c) return;
+  const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  c.style.setProperty("--ry", ((x - .5) * 10).toFixed(1) + "deg"); c.style.setProperty("--rx", ((.5 - y) * 10).toFixed(1) + "deg");
+  c.style.setProperty("--px", x * 100 + "%"); c.style.setProperty("--py", y * 100 + "%");
+});
+$("grid").addEventListener("pointerout", (e) => {
+  const c = e.target.closest(".card");
+  if (c && !c.contains(e.relatedTarget)) { c.style.setProperty("--rx", "0deg"); c.style.setProperty("--ry", "0deg"); }
+});
+(function particles() {                                    // partículas de colores en el encabezado
+  const cv = $("fx"), ctx = cv.getContext("2d"), cols = ["#5B93FF", "#3DDC84", "#FF8A5C", "#9FB4D6"];
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  let W, H, ps = [];
+  const size = () => {
+    W = cv.width = cv.offsetWidth; H = cv.height = cv.offsetHeight;
+    ps = Array.from({ length: Math.min(60, W / 12) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.8 + .4,
+      vx: (Math.random() - .5) * .25, vy: -Math.random() * .35 - .05, c: cols[Math.random() * 4 | 0] }));
+  };
+  size(); addEventListener("resize", size);
+  (function tick() {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of ps) {
+      p.x += p.vx; p.y += p.vy; if (p.y < -5) { p.y = H + 5; p.x = Math.random() * W; }
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fillStyle = ctx.shadowColor = p.c; ctx.shadowBlur = 8; ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  })();
+})();
+
+/* =====================================================================
+   DESCARGA CON ANIMACIÓN (sin abrir otra pantalla): el botón se llena
+   mientras baja el archivo y luego se guarda con su nombre original.
+   ===================================================================== */
+// Un personaje distinto por tipo de archivo (se dibujan con SVG y se animan con CSS)
+const CHARS = {
+  ppt: `<svg class="ch" viewBox="0 0 56 64"><g class="wb"><circle cx="24" cy="13" r="6" fill="currentColor"/><path d="M24 20v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M24 25l11-9" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><rect x="30" y="1" width="24" height="16" rx="2" fill="currentColor"/><path d="M34 6h10M34 11h16" style="stroke:var(--c)" stroke-width="2" stroke-linecap="round"/><g class="leg"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g><g class="leg r"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g></g></svg>`,
+  word: `<svg class="ch" viewBox="0 0 56 56"><g class="wr"><path d="M8 48l3-11L38 10l8 8-27 27z" fill="currentColor"/><path d="M8 48l3-11 8 8z" style="fill:var(--c)" opacity=".55"/><path d="M40 8l4-4 8 8-4 4z" fill="currentColor" opacity=".6"/></g></svg>`,
+  excel: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><text x="24" y="33" text-anchor="middle" font-size="28" font-weight="800" font-family="sans-serif" style="fill:var(--c)">\u03A3</text></g></svg>`
+};
+const SAYS = { ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…" };
+
+$("grid").addEventListener("click", async (e) => {
+  const a = e.target.closest(".dl"); if (!a) return;
+  e.preventDefault();
+  if (a.classList.contains("busy")) return;
+  const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
+  const kind = card.classList.contains("excel") ? "excel" : card.classList.contains("word") ? "word" : "ppt";
+  let real = 8, shown = 8; const MIN = 2600;      // el personaje tarda al menos 2.6 s en cruzar, aunque el archivo baje al instante
+  const prog = (p) => { shown = p; fill.style.width = p + "%"; a.style.setProperty("--p", p / 100); };
+  a.querySelector(".walk").innerHTML = CHARS[kind];
+  SFX.play("start"); a.classList.add("busy"); lbl.textContent = SAYS[kind]; prog(8);
+  const timer = setInterval(() => prog(Math.max(shown, Math.min(real, 8 + Math.min(1, (Date.now() - t0) / MIN) * 92))), 70);
+  try {
+    const res = await fetch(a.href); if (!res.ok) throw new Error(res.status);
+    const total = +res.headers.get("content-length") || 0, rd = res.body.getReader(), parts = []; let got = 0;
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      parts.push(value); got += value.length;
+      real = total ? Math.max(8, got / total * 100) : Math.min(90, 8 + got / 5e4);
+    }
+    real = 100; while (shown < 100) await new Promise((r) => setTimeout(r, 70));
+    clearInterval(timer);
+    const url = URL.createObjectURL(new Blob(parts)), s = document.createElement("a");
+    s.href = url; s.download = a.getAttribute("download"); document.body.append(s); s.click(); s.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    a.classList.add("done"); lbl.textContent = "¡Descargado!";
+    SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
+  } catch { clearInterval(timer); window.open(a.href, "_blank"); }      // si algo falla, abre el archivo de forma normal
+  setTimeout(() => { a.classList.remove("busy", "done"); lbl.textContent = "Descargar"; prog(0); }, 1900);
+});
+
+/* =====================================================================
+   SONIDOS Y EFECTOS AL PRESIONAR
+   Los sonidos se generan con Web Audio (no hay archivos de audio) y
+   todo vive en estos 3 archivos, listo para GitHub Pages.
+   ===================================================================== */
+const SFX = (() => {
+  let ctx, on = true;
+  try { on = localStorage.getItem("sfx") !== "off"; } catch {}
+  const ac = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
+  function tone(f, t0, dur, type = "sine", vol = .1, slide = 0) {      // una nota sintetizada
+    const a = ac(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+  }
+  const arp = (notes, step, dur, type, vol) => notes.forEach((f, i) => tone(f, i * step, dur, type, vol));
+  const lib = {
+    click:   () => tone(520, 0, .08, "triangle", .1, 1.5),
+    chip:    () => arp([440, 660], .05, .09, "triangle", .1),
+    tick:    () => tone(900, 0, .03, "sine", .035),
+    pick:    () => arp([600, 900], .07, .1, "sine", .1),
+    start:   () => tone(300, 0, .4, "sawtooth", .045, 3),
+    success: () => arp([523, 659, 784, 1047], .08, .28, "triangle", .12),
+    unlock:  () => arp([392, 523, 659, 784, 1047], .07, .3, "sine", .11),
+    error:   () => { tone(180, 0, .18, "square", .06); tone(140, .14, .25, "square", .06); },
+    del:     () => tone(400, 0, .28, "sawtooth", .05, .35)
+  };
+  return {
+    play(n) { if (!on) return; try { if (ac().state === "suspended") ac().resume(); lib[n]?.(); } catch {} },
+    get on() { return on; },
+    toggle() { on = !on; try { localStorage.setItem("sfx", on ? "on" : "off"); } catch {} if (on) this.play("click"); return on; }
+  };
+})();
+
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+// Confeti: partículas con gravedad sobre un lienzo que cubre la pantalla
+const confettiCv = document.createElement("canvas"); confettiCv.id = "confetti"; document.body.append(confettiCv);
+const cctx = confettiCv.getContext("2d"); let bits = [], running = false;
+function burst(x, y, n = 70) {
+  if (calm) return;
+  confettiCv.width = innerWidth; confettiCv.height = innerHeight;
+  const cols = ["#5B93FF", "#3DDC84", "#FF8A5C", "#FFD166", "#EAF0F9"];
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * Math.PI * 2, sp = Math.random() * 9 + 3;
+    bits.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 5, w: Math.random() * 7 + 4, h: Math.random() * 4 + 3,
+      r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: cols[Math.random() * 5 | 0], life: 1 });
+  }
+  if (!running) { running = true; requestAnimationFrame(step); }
+}
+function step() {
+  cctx.clearRect(0, 0, confettiCv.width, confettiCv.height);
+  bits = bits.filter((b) => b.life > 0 && b.y < confettiCv.height + 20);
+  for (const b of bits) {
+    b.vy += .35; b.vx *= .99; b.x += b.vx; b.y += b.vy; b.r += b.vr; b.life -= .008;
+    cctx.save(); cctx.translate(b.x, b.y); cctx.rotate(b.r); cctx.globalAlpha = Math.max(0, b.life);
+    cctx.fillStyle = b.c; cctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); cctx.restore();
+  }
+  if (bits.length) requestAnimationFrame(step); else { running = false; cctx.clearRect(0, 0, confettiCv.width, confettiCv.height); }
+}
+
+// Al presionar: sonido, onda dentro del botón y anillo en el punto de contacto
+document.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest(".btn, .chip, .dl");
+  if (b) {
+    SFX.play(b.matches(".chip") ? "chip" : b.matches(".dl") ? "" : "click");
+    if (!calm) {
+      const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2, rip = document.createElement("span");
+      rip.className = "rip"; rip.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+      b.append(rip); rip.addEventListener("animationend", () => rip.remove());
+    }
+  }
+  if (!calm && !e.target.closest("input, textarea")) {
+    const ring = document.createElement("i"); ring.className = "ring"; ring.style.left = e.clientX + "px"; ring.style.top = e.clientY + "px";
+    document.body.append(ring); ring.addEventListener("animationend", () => ring.remove());
+  }
+});
+$("grid").addEventListener("pointerover", (e) => {              // tic suave al pasar el mouse por una tarjeta
+  if (e.pointerType !== "mouse") return;
+  const c = e.target.closest(".card"); if (c && !c.contains(e.relatedTarget)) SFX.play("tick");
+});
+
+// Botón para silenciar / activar los sonidos
+const sfxBtn = document.createElement("button");
+sfxBtn.type = "button"; sfxBtn.className = "sfx"; sfxBtn.setAttribute("aria-label", "Activar o silenciar sonidos");
+const paintSfx = () => { sfxBtn.dataset.on = SFX.on; sfxBtn.title = SFX.on ? "Sonidos activados" : "Sonidos silenciados"; };
+sfxBtn.addEventListener("click", () => { SFX.toggle(); paintSfx(); });
+paintSfx(); document.body.append(sfxBtn);
