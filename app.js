@@ -93,10 +93,20 @@ async function removeFile(path) {
 }
 
 /* ---------- Carga de la lista (al abrir y al volver a la pestaña) ---------- */
+/* Pantalla de carga: se quita cuando llega la lista (mínimo 1.1 s para que se vea el logo) */
+const splashT0 = performance.now(); let splashDone = false;
+function hideSplash() {
+  if (splashDone) return; splashDone = true;
+  const s = $("splash"); if (!s) return;
+  setTimeout(() => { s.classList.add("hide"); enter = true; render(); setTimeout(() => s.remove(), 600); }, Math.max(0, 1100 - (performance.now() - splashT0)));
+}
+setTimeout(hideSplash, 6000);
+
 async function load() {
-  if (!configured) return render();
+  if (!configured) { render(); return hideSplash(); }
   try { docs = (await readManifest()).list; enter = true; render(); }
   catch { toast("No se pudo cargar la lista. Revisa usuario/repositorio en app.js."); }
+  finally { hideSplash(); }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !picked) load(); });
 
@@ -338,6 +348,7 @@ $("grid").addEventListener("click", async (e) => {
   const a = e.target.closest(".dl"); if (!a) return;
   e.preventDefault();
   if (a.classList.contains("busy")) return;
+  askNotif();
   const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
   const kind = card.classList.contains("excel") ? "excel" : card.classList.contains("word") ? "word" : "ppt";
   let real = 8, shown = 8; const MIN = 2600;      // el personaje tarda al menos 2.6 s en cruzar, aunque el archivo baje al instante
@@ -360,6 +371,7 @@ $("grid").addEventListener("click", async (e) => {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     a.classList.add("done"); lbl.textContent = "¡Descargado!";
     SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
+    notify("Descarga completa", a.getAttribute("download"));
   } catch { clearInterval(timer); window.open(a.href, "_blank"); }      // si algo falla, abre el archivo de forma normal
   setTimeout(() => { a.classList.remove("busy", "done"); lbl.textContent = "Descargar"; prog(0); }, 1900);
 });
@@ -453,3 +465,51 @@ sfxBtn.type = "button"; sfxBtn.className = "sfx"; sfxBtn.setAttribute("aria-labe
 const paintSfx = () => { sfxBtn.dataset.on = SFX.on; sfxBtn.title = SFX.on ? "Sonidos activados" : "Sonidos silenciados"; };
 sfxBtn.addEventListener("click", () => { SFX.toggle(); paintSfx(); });
 paintSfx(); document.body.append(sfxBtn);
+
+/* =====================================================================
+   MINIJUEGO "ATRAPA LOS ARCHIVOS" (juego.html) — botón abajo a la izquierda
+   ===================================================================== */
+const gameBtn = document.createElement("button");
+gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
+const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay"></iframe>';
+const gameFrame = gameOv.querySelector("iframe");
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=1"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
+gameBtn.addEventListener("click", openGame);
+addEventListener("message", (e) => { if (e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
+addEventListener("keydown", (e) => { if (e.key === "Escape" && gameOv.classList.contains("on")) closeGame(); });
+document.body.append(gameBtn, gameOv);
+
+/* =====================================================================
+   AVISO "DESCARGA COMPLETA" con el logo (baja desde arriba y se oculta solo)
+   ===================================================================== */
+let notifT;
+async function notify(title, body) {
+  try {                                            // 1) Notificación real de Android / sistema (si diste permiso)
+    if ("Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, { body, icon: "logo.png", badge: "badge-96.png", tag: "descarga", renotify: true, vibrate: [90, 40, 90] });
+      return;
+    }
+  } catch {}
+  let n = document.querySelector(".notif");       // 2) Si no hay permiso: aviso dentro de la página
+  if (!n) {
+    n = document.createElement("div"); n.className = "notif"; n.setAttribute("role", "status");
+    n.innerHTML = '<img src="logo.png" alt=""><div><b></b><span></span></div><i></i>'; document.body.append(n);
+  }
+  n.querySelector("b").textContent = title; n.querySelector("span").textContent = body;
+  n.classList.remove("show"); void n.offsetWidth; n.classList.add("show");
+  clearTimeout(notifT); notifT = setTimeout(() => n.classList.remove("show"), 4600);
+}
+
+/* =====================================================================
+   NOTIFICACIONES REALES DE ANDROID
+   · sw.js las hace posibles (service worker). El permiso se pide UNA vez,
+     la primera vez que tocas "Descargar".
+   ===================================================================== */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+function askNotif() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || Notification.permission !== "default") return;
+  try { if (localStorage.getItem("notif_asked")) return; localStorage.setItem("notif_asked", "1"); } catch {}
+  Notification.requestPermission();
+}
