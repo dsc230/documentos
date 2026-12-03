@@ -17,17 +17,34 @@ const CONFIG = {
    ╚══════════════════════════════════════════════════════════════════╝ */
 
 const MANIFEST = "data/documents.json";
+const b64 = (u8) => btoa(String.fromCharCode(...u8)), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function deriveKey(user, pass, salt, iter) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(user.trim().toLowerCase().normalize("NFC") + "\u0000" + pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function encryptFile(file, user, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), ci = crypto.getRandomValues(new Uint8Array(12)), n = 250000;
+  const key = await deriveKey(user, pass, salt, n);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, await file.arrayBuffer());
+  const chk = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: ci }, key, new TextEncoder().encode("ok")));     // para verificar la contraseña sin bajar el archivo
+  return { file: new File([ct], file.name + ".enc"), lock: { s: b64(salt), i: b64(iv), n, c: b64(chk), ci: b64(ci) } };
+}
 const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
 /* SEGURIDAD: cada documento leído del repositorio se valida; lo que no cumpla se descarta.
    Así un archivo data/documents.json alterado no puede inyectar HTML ni apuntar a rutas ajenas. */
+const cleanText = (s, max) => String(s ?? "").normalize("NFC")
+  .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")   // control, invisibles y cambios de dirección
+  .replace(/[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/g, "").slice(0, max);          // marcas sueltas apiladas (texto "zalgo"); las tildes normales (á, ñ) ya vienen unidas tras NFC
+const validLock = (l) => l && typeof l === "object" && /^[A-Za-z0-9+/]{22}==$/.test(l.s) && /^[A-Za-z0-9+/]{16}$/.test(l.i) && /^[A-Za-z0-9+/]{16}$/.test(l.ci)
+  && /^[A-Za-z0-9+/]{22,40}={0,2}$/.test(l.c) && Number.isInteger(l.n) && l.n >= 1e5 && l.n <= 1e6 ? { s: l.s, i: l.i, n: l.n, c: l.c, ci: l.ci } : null;
 const isoOrNull = (v) => { if (!v) return null; const t = new Date(v); return isNaN(t) ? null : t.toISOString(); };
 function safeDoc(d) {
   if (!d || typeof d !== "object") return null;
   const id = String(d.id ?? ""), e = String(d.ext ?? "").toLowerCase(), path = String(d.path ?? "");
   if (!/^[\w-]{1,64}$/.test(id) || !OKEXT.includes(e) || !/^files\/[\w.\-]{1,200}$/.test(path) || path.includes("..")) return null;
   const when = new Date(d.updatedAt);
-  return { id, ext: e, type: TYPES[e].key, path, title: String(d.title ?? "").slice(0, 90), description: String(d.description ?? "").slice(0, 300),
-    fileName: String(d.fileName ?? path.split("/").pop()).slice(0, 120), size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
+  return { id, ext: e, type: TYPES[e].key, path, title: cleanText(d.title, 90), description: cleanText(d.description, 300),
+    fileName: cleanText(d.fileName ?? path.split("/").pop(), 120).replace(/[\/\\]/g, "_"), lock: validLock(d.lock), size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
 }
 const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/`;
 const RAW = `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/`;
@@ -168,7 +185,7 @@ function render() {
       <div class="thumb">${sheetIcon(t)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
-        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${schedChips(d)}</div>
+        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${esc(d.id)}" type="button">Editar / reemplazar</button>
@@ -207,20 +224,46 @@ async function verifyToken() {
 $("adminBtn").addEventListener("click", () => {
   if (!configured) return toast("Primero configura tu usuario y repositorio en app.js");
   if (isAdmin) { token = ""; sessionStorage.removeItem("gh_token"); return setAdmin(false); }
-  $("loginErr").hidden = true; $("pass").value = ""; $("loginDlg").showModal();
+  openLogin();
 });
 $("loginCancel").addEventListener("click", () => $("loginDlg").close());
+const VKEY = "vault_v1", getVault = () => { try { return JSON.parse(localStorage.getItem(VKEY) || "null"); } catch { return null; } };
+let loginMode = "vault";
+async function vaultSeal(user, pw, tok) {                 // tu token se guarda cifrado con tu usuario + contraseña
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), n = 250000, key = await deriveKey(user, pw, salt, n);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(tok)));
+  return { u: user.trim().toLowerCase(), s: b64(salt), i: b64(iv), n, c: b64(ct) };
+}
+async function vaultOpen(v, user, pw) {
+  if (!v || user.trim().toLowerCase() !== v.u) throw new Error("usuario");
+  const key = await deriveKey(user, pw, unb64(v.s), clamp(+v.n || 250000, 1e5, 1e6));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.i) }, key, unb64(v.c)));
+}
+function setLoginMode(m) {
+  loginMode = m; const v = getVault(), vm = m === "vault";
+  $("tokRow").hidden = vm; $("admPass").autocomplete = vm ? "current-password" : "new-password";
+  $("admUser").placeholder = vm ? "Usuario" : "Crea un usuario"; $("admPass").placeholder = vm ? "Contraseña" : "Crea una contraseña (mín. 8)";
+  $("loginHint").textContent = vm ? "Entra con tu usuario y contraseña." : v ? "Entra con tu token de GitHub." : "Primera vez: pega tu token y crea un usuario y contraseña para este dispositivo.";
+  $("loginMode").textContent = vm ? "Usar token de GitHub" : "Volver a usuario y contraseña"; $("loginMode").hidden = !vm && !v;
+}
+function openLogin() {
+  const v = getVault(); $("loginErr").hidden = true; $("admPass").value = ""; $("pass").value = ""; $("admUser").value = v ? v.u : "";
+  setLoginMode(v ? "vault" : "token"); $("loginDlg").showModal();
+}
+$("loginMode").addEventListener("click", () => setLoginMode(loginMode === "vault" ? "token" : "vault"));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 $("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  token = $("pass").value.trim();
-  const go = $("loginGo"); go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
-  const ok = await verifyToken();
-  go.disabled = false; go.classList.remove("busy"); go.textContent = "Entrar";
-  if (ok) { sessionStorage.setItem("gh_token", token); $("loginDlg").close(); setAdmin(true); toast("Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60); }
-  else {
-    token = ""; $("loginErr").textContent = "Token no válido o sin permiso de escritura en este repositorio."; $("loginErr").hidden = false;
-    const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); SFX.play("error");   // sacudida de error
-  }
+  e.preventDefault(); const go = $("loginGo"), user = $("admUser").value.trim(), pw = $("admPass").value;
+  const fail = (msg) => { token = ""; $("loginErr").textContent = msg; $("loginErr").hidden = false; const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); SFX.play("error"); };
+  go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
+  try {
+    if (loginMode === "vault") { try { token = await vaultOpen(getVault(), user, pw); } catch { return fail("Usuario o contraseña incorrectos."); } }
+    else { token = $("pass").value.trim(); if (user.length < 3 || pw.length < 8) return fail("Crea un usuario (mín. 3) y una contraseña (mín. 8 caracteres)."); }
+    if (!(await verifyToken())) return fail(loginMode === "vault" ? "El token guardado ya no sirve. Usa el token de GitHub." : "Token no válido o sin permiso de escritura en este repositorio.");
+    if (loginMode === "token") { try { localStorage.setItem(VKEY, JSON.stringify(await vaultSeal(user, pw, token))); } catch {} }
+    try { sessionStorage.setItem("gh_token", token); } catch {}
+    $("loginDlg").close(); setAdmin(true); toast("Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60);
+  } finally { go.disabled = false; go.classList.remove("busy"); go.textContent = "Entrar"; }
 });
 if (token) verifyToken().then((ok) => ok ? setAdmin(true) : (token = "", sessionStorage.removeItem("gh_token")));
 
@@ -269,7 +312,8 @@ async function setFile(file) {
   picked = file;
   $("drop").classList.remove("picked"); void $("drop").offsetWidth; $("drop").classList.add("picked"); $("drop").dataset.t = TYPES[ext(file.name)].key; SFX.play("pick");
   $("dropText").textContent = `${file.name} (${fmtSize(file.size)})`;
-  if (!$("title").value) $("title").value = file.name.replace(/\.[^.]+$/, "");
+  if (!$("title").value) $("title").value = cleanText(file.name.replace(/\.[^.]+$/, ""), 90);
+  showTab(1);
 }
 $("file").addEventListener("change", (e) => setFile(e.target.files[0]));
 ["dragover", "dragenter"].forEach((ev) => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.add("over"); }));
@@ -280,26 +324,39 @@ function resetForm() {
   editing = null; picked = null; $("docForm").reset(); syncSched(); $("bar").hidden = true;
   $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo";
   $("formTitle").textContent = "Publicar un documento"; $("saveBtn").textContent = "Publicar";
-  $("cancelBtn").hidden = true; $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("drop").classList.remove("picked");
+  $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("lockBox").hidden = true; showTab(0); closePub(); $("drop").classList.remove("picked");
 }
-$("cancelBtn").addEventListener("click", resetForm);
+$("cancelBtn").addEventListener("click", resetForm); $("pubX").addEventListener("click", resetForm);
+$("pubDlg").addEventListener("cancel", (e) => { e.preventDefault(); resetForm(); });
+function showTab(n) { document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", +b.dataset.tab === n)); document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", +p.dataset.pane === n)); }
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(+b.dataset.tab)));
+const openPub = () => { if (!$("pubDlg").open) $("pubDlg").showModal(); }, closePub = () => { if ($("pubDlg").open) $("pubDlg").close(); };
+$("lockOn").addEventListener("change", () => { $("lockBox").hidden = !$("lockOn").checked; });
+$("btnNew").addEventListener("click", () => { resetForm(); openPub(); });
+$("btnOut").addEventListener("click", () => $("adminBtn").click());
+$("btnClean").addEventListener("click", () => { if (!docs.some((d) => isExpired(d))) return toast("No hay archivos vencidos"); purgeExpired(0); });
 
 /* ---------- Publicar o guardar cambios ---------- */
 $("docForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const title = $("title").value.trim().slice(0, 90), description = $("desc").value.trim().slice(0, 300);
-  if (!editing && !picked) return toast("Elige un archivo para publicar");
-  if (!title) return toast("Escribe un título");
-  const sc = readSched(); if (sc.err) return toast(sc.err);
+  const title = cleanText($("title").value.trim(), 90), description = cleanText($("desc").value.trim(), 300);
+  if (!editing && !picked) { showTab(0); return toast("Elige un archivo para publicar"); }
+  if (!title) { showTab(1); return toast("Escribe un título"); }
+  const sc = readSched(); if (sc.err) { showTab(2); return toast(sc.err); }
+  const lockOn = $("lockOn").checked, lu = $("lockUser").value.trim(), lp = $("lockPass").value;
+  if (lockOn && !picked) { showTab(2); return toast("Para proteger con contraseña, vuelve a elegir el archivo"); }
+  if (lockOn && (lu.length < 3 || lp.length < 8)) { showTab(2); return toast("Usuario de mínimo 3 letras y contraseña de mínimo 8 caracteres"); }
   $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo archivo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
   try {
     const patch = { title, description, updatedAt: new Date().toISOString(), publishAt: sc.pub ? sc.pub.toISOString() : null, expiresAt: sc.exp ? sc.exp.toISOString() : null };
     if (picked) {                                   // archivo nuevo (publicar o reemplazar)
       const e2 = ext(picked.name);
-      const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}`;
-      await putFile(path, picked);
-      Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key });
+      let up = picked, lock = null;
+      if (lockOn) { $("saveBtn").textContent = "Cifrando…"; const enc = await encryptFile(picked, lu, lp); up = enc.file; lock = enc.lock; $("saveBtn").textContent = "Subiendo archivo…"; }
+      const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}${lock ? ".enc" : ""}`;
+      await putFile(path, up);
+      Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock });
     }
     if (editing) {
       await mutate((l) => l.map((d) => d.id === editing.id ? { ...d, ...patch } : d), "Actualizar " + title);
@@ -327,7 +384,7 @@ $("grid").addEventListener("click", async (e) => {
     $("title").value = d.title; $("desc").value = d.description; fillSched(d);
     $("dropText").textContent = "Toca para reemplazar el archivo (opcional)";
     $("formTitle").textContent = "Editar: " + d.title; $("saveBtn").textContent = "Guardar cambios";
-    $("cancelBtn").hidden = false; $("adminPanel").scrollIntoView({ behavior: "smooth" });
+    openPub();
   } else del(d);
 });
 
@@ -431,6 +488,8 @@ $("grid").addEventListener("click", async (e) => {
   const a = e.target.closest(".dl"); if (!a) return;
   e.preventDefault();
   if (a.classList.contains("busy")) return;
+  const doc = docs.find((x) => x.id === a.closest(".card").dataset.card); let key = null;
+  if (doc && doc.lock) { key = await askUnlock(doc); if (!key) return; }
   askNotif();
   const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
   const kind = ["excel", "word", "audio", "img", "video"].find((k) => card.classList.contains(k)) || "ppt";
@@ -449,13 +508,15 @@ $("grid").addEventListener("click", async (e) => {
     }
     real = 100; while (shown < 100) await new Promise((r) => setTimeout(r, 70));
     clearInterval(timer);
-    const url = URL.createObjectURL(new Blob(parts)), s = document.createElement("a");
+    let blob = new Blob(parts);
+    if (key) blob = new Blob([await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(doc.lock.i) }, key, await blob.arrayBuffer())]);
+    const url = URL.createObjectURL(blob), s = document.createElement("a");
     s.href = url; s.download = a.getAttribute("download"); document.body.append(s); s.click(); s.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     a.classList.add("done"); lbl.textContent = "¡Descargado!";
     SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
     notify("Descarga completa", a.getAttribute("download"));
-  } catch { clearInterval(timer); if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
+  } catch { clearInterval(timer); if (key) toast("No se pudo abrir el archivo protegido"); else if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
   setTimeout(() => { a.classList.remove("busy", "done"); lbl.textContent = "Descargar"; prog(0); }, 1900);
 });
 
@@ -614,8 +675,8 @@ function touchIdle() {
    · Cuando tú no estás, lo borra el robot de GitHub (limpiar-vencidos.yml).
    ===================================================================== */
 let purging = false;
-async function purgeExpired() {
-  const dead = docs.filter((d) => isExpired(d, 10 * 6e4)); if (!isAdmin || purging || !dead.length) return;
+async function purgeExpired(grace = 10 * 6e4) {
+  const dead = docs.filter((d) => isExpired(d, grace)); if (!isAdmin || purging || !dead.length) return;
   purging = true;
   try {
     const ids = new Set(dead.map((d) => d.id));
@@ -631,3 +692,24 @@ function tick() {
   purgeExpired();
 }
 setInterval(tick, 3e4);
+
+/* =====================================================================
+   DESCARGA PROTEGIDA: ventana de usuario y contraseña
+   ===================================================================== */
+function askUnlock(d) {
+  return new Promise((resolve) => {
+    const dlg = $("unlockDlg"), f = $("unlockForm"); let settled = false;
+    $("unlockErr").hidden = true; $("unlockName").textContent = d.title; f.reset();
+    const done = (v) => { if (settled) return; settled = true; f.onsubmit = null; if (dlg.open) dlg.close(); resolve(v); };
+    dlg.onclose = () => done(null); $("unlockCancel").onclick = () => done(null);
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const go = $("unlockGo"); go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
+      try {
+        const key = await deriveKey($("unlockUser").value, $("unlockPass").value, unb64(d.lock.s), d.lock.n);
+        await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(d.lock.ci) }, key, unb64(d.lock.c)); done(key);
+      } catch { $("unlockErr").hidden = false; f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); SFX.play("error"); }
+      go.disabled = false; go.classList.remove("busy"); go.textContent = "Descargar";
+    };
+    dlg.showModal();
+  });
+}

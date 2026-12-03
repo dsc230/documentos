@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b0f19">
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="logo.png" alt=""></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
@@ -34,36 +34,13 @@
 
   <main>
     <!-- PANEL DE ADMINISTRADOR (oculto hasta iniciar sesión) -->
-    <section id="adminPanel" class="panel" hidden>
-      <span class="live">Sesión activa</span>
-      <h2 id="formTitle">Publicar un documento</h2>
-      <form id="docForm">
-        <label id="drop" class="drop" for="file">
-          <strong id="dropText">Arrastra aquí tu archivo o toca para elegirlo</strong>
-          <span>Word, Excel, PowerPoint, imágenes (.jpg .png), audio (.mp3) o video (.mp4) · máx. 30 MB</span>
-          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png,.mp3,.mp4" hidden>
-        </label>
-        <div class="fields">
-          <label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label>
-          <label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label>
-          <fieldset class="sched">
-            <legend>Programación</legend>
-            <label>Visible desde
-              <select id="pubSel"><option value="now">Ahora mismo</option><option value="custom">Elegir fecha y hora…</option></select>
-              <input id="pubAt" type="datetime-local" hidden>
-            </label>
-            <label>Eliminar automáticamente
-              <select id="expSel"><option value="never">Nunca</option><option value="1h">En 1 hora</option><option value="24h">En 24 horas</option><option value="7d">En 7 días</option><option value="30d">En 30 días</option><option value="custom">Elegir fecha y hora…</option></select>
-              <input id="expAt" type="datetime-local" hidden>
-            </label>
-          </fieldset>
-        </div>
-        <progress id="bar" max="1" value="0" hidden></progress>
-        <div class="actions">
-          <button id="saveBtn" class="btn primary" type="submit">Publicar</button>
-          <button id="cancelBtn" class="btn ghost" type="button" hidden>Cancelar edición</button>
-        </div>
-      </form>
+    <section id="adminPanel" class="adminbar" hidden>
+      <div class="who"><span class="live">Sesión activa</span><p>Administra tus archivos con estos botones.</p></div>
+      <div class="abtns">
+        <button id="btnNew" class="btn primary" type="button">Publicar archivo</button>
+        <button id="btnClean" class="btn ghost" type="button">Limpiar vencidos</button>
+        <button id="btnOut" class="btn ghost" type="button">Cerrar sesión</button>
+      </div>
     </section>
 
     <!-- BÚSQUEDA Y FILTROS -->
@@ -87,23 +64,72 @@
   </main>
 
   <!-- DIÁLOGO DE ACCESO -->
-  <dialog id="loginDlg">
+  <dialog id="loginDlg" class="glass">
     <form id="loginForm" method="dialog">
-      <div class="lock" aria-hidden="true"></div>
+      <div class="avatar" aria-hidden="true"></div>
       <h2>Modo administrador</h2>
-      <p class="hint">Pega tu token de GitHub para publicar y editar documentos.</p>
-      <label>Token de acceso de GitHub<input id="pass" type="password" autocomplete="off" required></label>
+      <p class="hint" id="loginHint"></p>
+      <label class="fld ic-user"><input id="admUser" type="text" maxlength="40" autocomplete="username" aria-label="Usuario"></label>
+      <label class="fld ic-lock"><input id="admPass" type="password" maxlength="100" aria-label="Contraseña"></label>
+      <label class="fld ic-key" id="tokRow" hidden><input id="pass" type="password" placeholder="Token de GitHub" autocomplete="off" aria-label="Token de GitHub"></label>
       <p id="loginErr" class="err" hidden></p>
-      <div class="actions">
-        <button id="loginGo" class="btn primary" type="submit">Entrar</button>
-        <button id="loginCancel" class="btn ghost" type="button">Cancelar</button>
+      <button id="loginGo" class="go" type="submit">Entrar</button>
+      <div class="links"><button id="loginMode" class="lnk" type="button"></button><button id="loginCancel" class="lnk" type="button">Cancelar</button></div>
+    </form>
+  </dialog>
+  <dialog id="unlockDlg" class="glass">
+    <form id="unlockForm" method="dialog">
+      <div class="avatar lock" aria-hidden="true"></div>
+      <h2>Descarga protegida</h2>
+      <p class="hint" id="unlockName"></p>
+      <label class="fld ic-user"><input id="unlockUser" type="text" placeholder="Usuario" maxlength="40" autocomplete="off" aria-label="Usuario"></label>
+      <label class="fld ic-lock"><input id="unlockPass" type="password" placeholder="Contraseña" maxlength="100" autocomplete="off" aria-label="Contraseña"></label>
+      <p id="unlockErr" class="err" hidden>Usuario o contraseña incorrectos.</p>
+      <button id="unlockGo" class="go" type="submit">Descargar</button>
+      <div class="links"><span></span><button id="unlockCancel" class="lnk" type="button">Cancelar</button></div>
+    </form>
+  </dialog>
+
+  
+  <!-- PUBLICAR / EDITAR: ventana con 3 pestañas (sin scroll interminable) -->
+  <dialog id="pubDlg" class="sheet">
+    <form id="docForm" novalidate>
+      <header class="sh"><h2 id="formTitle">Publicar un documento</h2><button id="pubX" class="x" type="button" aria-label="Cerrar">×</button></header>
+      <nav class="tabs"><button type="button" class="tab on" data-tab="0">1 · Archivo</button><button type="button" class="tab" data-tab="1">2 · Datos</button><button type="button" class="tab" data-tab="2">3 · Opciones</button></nav>
+      <div class="pane on" data-pane="0"><label id="drop" class="drop" for="file">
+          <strong id="dropText">Arrastra aquí tu archivo o toca para elegirlo</strong>
+          <span>Word, Excel, PowerPoint, imágenes (.jpg .png), audio (.mp3) o video (.mp4) · máx. 30 MB</span>
+          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png,.mp3,.mp4" hidden>
+        </label></div>
+      <div class="pane" data-pane="1"><label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label><label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label></div>
+      <div class="pane" data-pane="2"><fieldset class="sched">
+            <legend>Programación</legend>
+            <label>Visible desde
+              <select id="pubSel"><option value="now">Ahora mismo</option><option value="custom">Elegir fecha y hora…</option></select>
+              <input id="pubAt" type="datetime-local" hidden>
+            </label>
+            <label>Eliminar automáticamente
+              <select id="expSel"><option value="never">Nunca</option><option value="1h">En 1 hora</option><option value="24h">En 24 horas</option><option value="7d">En 7 días</option><option value="30d">En 30 días</option><option value="custom">Elegir fecha y hora…</option></select>
+              <input id="expAt" type="datetime-local" hidden>
+            </label>
+          </fieldset>
+        <fieldset class="sched"><legend>Descarga protegida</legend>
+          <label class="chk"><input type="checkbox" id="lockOn"><span>Pedir usuario y contraseña para descargar</span></label>
+          <div id="lockBox" class="lockbox" hidden>
+            <label>Usuario<input id="lockUser" type="text" maxlength="40" autocomplete="off"></label>
+            <label>Contraseña (mínimo 8)<input id="lockPass" type="password" maxlength="100" autocomplete="new-password"></label>
+            <p class="hint">El archivo se cifra en tu teléfono antes de subirse. Si olvidas la contraseña no se puede recuperar.</p>
+          </div>
+        </fieldset>
       </div>
+      <progress id="bar" max="1" value="0" hidden></progress>
+      <div class="actions"><button id="cancelBtn" class="btn ghost" type="button">Cancelar</button><button id="saveBtn" class="btn primary" type="submit">Publicar</button></div>
     </form>
   </dialog>
 
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>
