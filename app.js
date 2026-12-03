@@ -17,6 +17,17 @@ const CONFIG = {
    ╚══════════════════════════════════════════════════════════════════╝ */
 
 const MANIFEST = "data/documents.json";
+const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt"];            // lista blanca de formatos
+/* SEGURIDAD: cada documento leído del repositorio se valida; lo que no cumpla se descarta.
+   Así un archivo data/documents.json alterado no puede inyectar HTML ni apuntar a rutas ajenas. */
+function safeDoc(d) {
+  if (!d || typeof d !== "object") return null;
+  const id = String(d.id ?? ""), e = String(d.ext ?? "").toLowerCase(), path = String(d.path ?? "");
+  if (!/^[\w-]{1,64}$/.test(id) || !OKEXT.includes(e) || !/^files\/[\w.\-]{1,200}$/.test(path) || path.includes("..")) return null;
+  const when = new Date(d.updatedAt);
+  return { id, ext: e, type: TYPES[e].key, path, title: String(d.title ?? "").slice(0, 90), description: String(d.description ?? "").slice(0, 300),
+    fileName: String(d.fileName ?? path.split("/").pop()).slice(0, 120), size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString() };
+}
 const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/`;
 const RAW = `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/`;
 
@@ -54,7 +65,9 @@ const fileToB64 = (file) => new Promise((ok, no) => {
 
 /* ---------- Estado ---------- */
 let docs = [], filter = "all", term = "", editing = null, picked = null, enter = true, freshId = null;
-let token = localStorage.getItem("gh_token") || "";   // tu "llave" de administrador
+try { sessionStorage.removeItem("gh_token"); } catch {}      // limpieza: versiones anteriores lo guardaban de forma permanente
+let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}   // tu "llave": solo dura mientras la pestaña esté abierta
+var idleT;
 let isAdmin = false;
 
 /* ---------- API de GitHub ---------- */
@@ -73,7 +86,8 @@ async function gh(path, opts = {}) {
 // Lee la lista de documentos (y el "sha" que GitHub exige para modificarla)
 async function readManifest() {
   const f = await gh(MANIFEST);
-  return f ? { list: JSON.parse(fromB64(f.content)), sha: f.sha } : { list: [], sha: undefined };
+  const raw = f ? JSON.parse(fromB64(f.content)) : [];
+  return { list: (Array.isArray(raw) ? raw : []).map(safeDoc).filter(Boolean), sha: f ? f.sha : undefined };
 }
 // Aplica un cambio a la lista leyéndola fresca, para no pisar cambios previos
 async function mutate(fn, message) {
@@ -126,17 +140,18 @@ function render() {
   const anim = enter; enter = false;   // la animación de entrada solo corre al cargar o cambiar de filtro
   $("grid").innerHTML = list.map((d, i) => {
     const t = TYPES[d.ext] || TYPES.docx;
-    return `<article class="card ${t.key}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${d.id}" style="--i:${Math.min(i, 12)}">
+    return `<article class="card ${t.key}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${esc(d.id)}">
       <div class="thumb">${sheetIcon(t.letter)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
         <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span></div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${isAdmin ? `<div class="adm">
-          <button class="btn ghost" data-act="edit" data-id="${d.id}" type="button">Editar / reemplazar</button>
-          <button class="btn ghost danger" data-act="del" data-id="${d.id}" type="button">Eliminar</button></div>` : ""}
+          <button class="btn ghost" data-act="edit" data-id="${esc(d.id)}" type="button">Editar / reemplazar</button>
+          <button class="btn ghost danger" data-act="del" data-id="${esc(d.id)}" type="button">Eliminar</button></div>` : ""}
       </div></article>`;
   }).join("");
+  $("grid").querySelectorAll(".card").forEach((el, i) => el.style.setProperty("--i", Math.min(i, 12)));
 }
 
 /* ---------- Búsqueda y filtros ---------- */
@@ -150,7 +165,7 @@ $("chips").addEventListener("click", (e) => {
 
 /* ---------- Modo administrador (token de GitHub) ---------- */
 function setAdmin(on) {
-  isAdmin = on;
+  isAdmin = on; touchIdle();
   $("adminPanel").hidden = !on;
   $("adminBtn").textContent = on ? "Salir del modo administrador" : "Modo administrador";
   if (!on) resetForm();
@@ -166,7 +181,7 @@ async function verifyToken() {
 }
 $("adminBtn").addEventListener("click", () => {
   if (!configured) return toast("Primero configura tu usuario y repositorio en app.js");
-  if (isAdmin) { token = ""; localStorage.removeItem("gh_token"); return setAdmin(false); }
+  if (isAdmin) { token = ""; sessionStorage.removeItem("gh_token"); return setAdmin(false); }
   $("loginErr").hidden = true; $("pass").value = ""; $("loginDlg").showModal();
 });
 $("loginCancel").addEventListener("click", () => $("loginDlg").close());
@@ -176,19 +191,25 @@ $("loginForm").addEventListener("submit", async (e) => {
   const go = $("loginGo"); go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
   const ok = await verifyToken();
   go.disabled = false; go.classList.remove("busy"); go.textContent = "Entrar";
-  if (ok) { localStorage.setItem("gh_token", token); $("loginDlg").close(); setAdmin(true); toast("Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60); }
+  if (ok) { sessionStorage.setItem("gh_token", token); $("loginDlg").close(); setAdmin(true); toast("Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60); }
   else {
     token = ""; $("loginErr").textContent = "Token no válido o sin permiso de escritura en este repositorio."; $("loginErr").hidden = false;
     const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); SFX.play("error");   // sacudida de error
   }
 });
-if (token) verifyToken().then((ok) => ok ? setAdmin(true) : (token = "", localStorage.removeItem("gh_token")));
+if (token) verifyToken().then((ok) => ok ? setAdmin(true) : (token = "", sessionStorage.removeItem("gh_token")));
 
 /* ---------- Formulario: elegir / arrastrar archivo ---------- */
-function setFile(file) {
+async function sniff(file) {                // firma real del archivo: .docx/.xlsx/.pptx son ZIP ("PK"); .doc/.xls/.ppt son OLE (D0 CF 11 E0)
+  const b = new Uint8Array(await file.slice(0, 8).arrayBuffer()), e = ext(file.name);
+  const zip = b[0] === 0x50 && b[1] === 0x4B, ole = b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0;
+  return ["docx", "xlsx", "pptx"].includes(e) ? zip : ole;
+}
+async function setFile(file) {
   if (!file) return;
-  if (!TYPES[ext(file.name)]) return toast("Solo se aceptan .docx, .doc, .xlsx, .xls, .pptx o .ppt");
+  if (!OKEXT.includes(ext(file.name))) return toast("Solo se aceptan .docx, .doc, .xlsx, .xls, .pptx o .ppt");
   if (file.size > 50 * 1048576) return toast("El archivo supera 50 MB");
+  if (!(await sniff(file))) { picked = null; $("file").value = ""; return toast("El contenido no coincide con su extensión. Archivo rechazado."); }
   picked = file;
   $("drop").classList.remove("picked"); void $("drop").offsetWidth; $("drop").classList.add("picked"); $("drop").dataset.t = TYPES[ext(file.name)].key; SFX.play("pick");
   $("dropText").textContent = `${file.name} (${fmtSize(file.size)})`;
@@ -210,7 +231,7 @@ $("cancelBtn").addEventListener("click", resetForm);
 /* ---------- Publicar o guardar cambios ---------- */
 $("docForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const title = $("title").value.trim(), description = $("desc").value.trim();
+  const title = $("title").value.trim().slice(0, 90), description = $("desc").value.trim().slice(0, 300);
   if (!editing && !picked) return toast("Elige un archivo para publicar");
   if (!title) return toast("Escribe un título");
   $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo archivo…" : "Guardando…";
@@ -219,7 +240,7 @@ $("docForm").addEventListener("submit", async (e) => {
     const patch = { title, description, updatedAt: new Date().toISOString() };
     if (picked) {                                   // archivo nuevo (publicar o reemplazar)
       const e2 = ext(picked.name);
-      const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_")}`;
+      const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}`;
       await putFile(path, picked);
       Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key });
     }
@@ -338,9 +359,9 @@ $("grid").addEventListener("pointerout", (e) => {
    ===================================================================== */
 // Un personaje distinto por tipo de archivo (se dibujan con SVG y se animan con CSS)
 const CHARS = {
-  ppt: `<svg class="ch" viewBox="0 0 56 64"><g class="wb"><circle cx="24" cy="13" r="6" fill="currentColor"/><path d="M24 20v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M24 25l11-9" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><rect x="30" y="1" width="24" height="16" rx="2" fill="currentColor"/><path d="M34 6h10M34 11h16" style="stroke:var(--c)" stroke-width="2" stroke-linecap="round"/><g class="leg"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g><g class="leg r"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g></g></svg>`,
-  word: `<svg class="ch" viewBox="0 0 56 56"><g class="wr"><path d="M8 48l3-11L38 10l8 8-27 27z" fill="currentColor"/><path d="M8 48l3-11 8 8z" style="fill:var(--c)" opacity=".55"/><path d="M40 8l4-4 8 8-4 4z" fill="currentColor" opacity=".6"/></g></svg>`,
-  excel: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><text x="24" y="33" text-anchor="middle" font-size="28" font-weight="800" font-family="sans-serif" style="fill:var(--c)">\u03A3</text></g></svg>`
+  ppt: `<svg class="ch" viewBox="0 0 56 64"><g class="wb"><circle cx="24" cy="13" r="6" fill="currentColor"/><path d="M24 20v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M24 25l11-9" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><rect x="30" y="1" width="24" height="16" rx="2" fill="currentColor"/><path d="M34 6h10M34 11h16" class="sv-s" stroke-width="2" stroke-linecap="round"/><g class="leg"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g><g class="leg r"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g></g></svg>`,
+  word: `<svg class="ch" viewBox="0 0 56 56"><g class="wr"><path d="M8 48l3-11L38 10l8 8-27 27z" fill="currentColor"/><path d="M8 48l3-11 8 8z" class="sv-f" opacity=".55"/><path d="M40 8l4-4 8 8-4 4z" fill="currentColor" opacity=".6"/></g></svg>`,
+  excel: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><text x="24" y="33" text-anchor="middle" font-size="28" font-weight="800" font-family="sans-serif" class="sv-f">\u03A3</text></g></svg>`
 };
 const SAYS = { ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…" };
 
@@ -372,7 +393,7 @@ $("grid").addEventListener("click", async (e) => {
     a.classList.add("done"); lbl.textContent = "¡Descargado!";
     SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
     notify("Descarga completa", a.getAttribute("download"));
-  } catch { clearInterval(timer); window.open(a.href, "_blank"); }      // si algo falla, abre el archivo de forma normal
+  } catch { clearInterval(timer); if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
   setTimeout(() => { a.classList.remove("busy", "done"); lbl.textContent = "Descargar"; prog(0); }, 1900);
 });
 
@@ -471,12 +492,12 @@ paintSfx(); document.body.append(sfxBtn);
    ===================================================================== */
 const gameBtn = document.createElement("button");
 gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
-const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay"></iframe>';
+const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay" referrerpolicy="no-referrer"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
-function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=2"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=4"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
 function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
 gameBtn.addEventListener("click", openGame);
-addEventListener("message", (e) => { if (e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
+addEventListener("message", (e) => { if (e.origin === location.origin && e.source === gameFrame.contentWindow && e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
 addEventListener("keydown", (e) => { if (e.key === "Escape" && gameOv.classList.contains("on")) closeGame(); });
 document.body.append(gameBtn, gameOv);
 
@@ -513,3 +534,13 @@ function askNotif() {
   try { if (localStorage.getItem("notif_asked")) return; localStorage.setItem("notif_asked", "1"); } catch {}
   Notification.requestPermission();
 }
+
+/* =====================================================================
+   SEGURIDAD DE LA SESIÓN: cierre automático tras 30 minutos sin actividad
+   ===================================================================== */
+const IDLE_MS = 30 * 60 * 1000;
+function touchIdle() {
+  clearTimeout(idleT); if (!isAdmin) return;
+  idleT = setTimeout(() => { token = ""; try { sessionStorage.removeItem("gh_token"); } catch {} setAdmin(false); toast("Sesión cerrada por inactividad"); }, IDLE_MS);
+}
+["pointerdown", "keydown"].forEach((ev) => addEventListener(ev, touchIdle, { passive: true }));
