@@ -10,7 +10,7 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 | XSS (inyección de HTML/JS) | Corregido | Todo texto se escapa; cada documento leído del repo se **valida** (id, extensión, ruta, largos) y lo inválido se descarta. Sin `eval`. CSP estricta (`script-src 'self'`, sin scripts ni estilos en línea). Probado con un manifiesto malicioso: 0 inyecciones. |
 | Robo del token (secreto) | Mitigado | Ya **no** se guarda de forma permanente: vive solo en la pestaña (`sessionStorage`), se borra al cerrar y caduca a los **30 min** sin actividad. Se envía solo a `api.github.com`. No hay llaves en el código (solo usuario y repo, que son públicos). |
 | Panel de administrador "abierto" | Sin riesgo real | El panel es solo interfaz: sin token válido GitHub rechaza cualquier escritura. La protección real es el token (mínimo permiso, un solo repo, con vencimiento). |
-| Subida insegura de archivos | Corregido | Lista blanca (.docx .doc .xlsx .xls .pptx .ppt), máx. 50 MB, y se comprueba la **firma real** del archivo (un .exe renombrado a .docx se rechaza). Nombre saneado. Sin formatos con macros (.docm/.xlsm). |
+| Subida insegura de archivos | Corregido | Lista blanca (Word, Excel, PowerPoint, .jpg .jpeg .png .mp3 .mp4), máx. 30 MB, y se comprueba la **firma real** del archivo (un .exe renombrado a .png o .docx se rechaza). Nombre saneado. Sin formatos con macros (.docm/.xlsm) y **sin SVG** (puede llevar scripts). |
 | Rutas manipuladas / "inyección" | Corregido | Las rutas deben ser `files/nombre` sin `..`; así un manifiesto alterado no puede borrar ni leer otros archivos del repo. |
 | CSRF | No aplica | No hay cookies; la autenticación va en una cabecera `Authorization`, que otro sitio no puede añadir. |
 | SQL / NoSQL | No aplica | No existe base de datos ni consultas. |
@@ -38,3 +38,9 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - Una web estática no puede ocultar un panel de forma absoluta: la seguridad descansa en el token y en GitHub.
 - Antes de publicar un archivo, escanéalo (por ejemplo en virustotal.com). El sitio verifica el formato, no si trae malware o macros.
 - Esta revisión es del código; no sustituye una auditoría profesional si manejaras datos sensibles.
+
+## Archivos con fecha de eliminación (programación)
+- Cada archivo puede tener "visible desde" y "eliminar el". El público deja de ver lo vencido de inmediato; el robot `limpiar-vencidos.yml` (cada ~15 min) lo borra de verdad del repositorio.
+- **Git guarda historial**: un archivo eliminado deja de estar en el sitio y en la rama, pero quien conozca el enlace de una versión anterior (commit) podría seguir descargándolo. No uses este sistema para información confidencial.
+- **"Visible desde" no es secreto**: el archivo y la lista ya están en el repositorio público; solo se oculta en la página.
+- El robot usa el permiso integrado de GitHub (`contents: write`), no tu token. Revisa en la pestaña Actions que siga activo: GitHub desactiva los robots programados de repositorios públicos tras 60 días sin actividad.

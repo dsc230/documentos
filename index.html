@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b0f19">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="logo.png" alt=""></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
@@ -40,12 +40,23 @@
       <form id="docForm">
         <label id="drop" class="drop" for="file">
           <strong id="dropText">Arrastra aquí tu archivo o toca para elegirlo</strong>
-          <span>Word (.docx, .doc), Excel (.xlsx, .xls) o PowerPoint (.pptx, .ppt)</span>
-          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt" hidden>
+          <span>Word, Excel, PowerPoint, imágenes (.jpg .png), audio (.mp3) o video (.mp4) · máx. 30 MB</span>
+          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png,.mp3,.mp4" hidden>
         </label>
         <div class="fields">
           <label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label>
           <label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label>
+          <fieldset class="sched">
+            <legend>Programación</legend>
+            <label>Visible desde
+              <select id="pubSel"><option value="now">Ahora mismo</option><option value="custom">Elegir fecha y hora…</option></select>
+              <input id="pubAt" type="datetime-local" hidden>
+            </label>
+            <label>Eliminar automáticamente
+              <select id="expSel"><option value="never">Nunca</option><option value="1h">En 1 hora</option><option value="24h">En 24 horas</option><option value="7d">En 7 días</option><option value="30d">En 30 días</option><option value="custom">Elegir fecha y hora…</option></select>
+              <input id="expAt" type="datetime-local" hidden>
+            </label>
+          </fieldset>
         </div>
         <progress id="bar" max="1" value="0" hidden></progress>
         <div class="actions">
@@ -63,6 +74,9 @@
         <button class="chip" data-f="word" type="button">Word</button>
         <button class="chip" data-f="excel" type="button">Excel</button>
         <button class="chip" data-f="ppt" type="button">PowerPoint</button>
+        <button class="chip" data-f="audio" type="button">Audio</button>
+        <button class="chip" data-f="img" type="button">Imágenes</button>
+        <button class="chip" data-f="video" type="button">Video</button>
       </div>
     </section>
 
@@ -90,6 +104,6 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=14"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>

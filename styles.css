@@ -359,3 +359,26 @@ dialog h2{font-size:1.15rem}
     @keyframes spl-bar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
   
 .sv-s{stroke:var(--c)}.sv-f{fill:var(--c)}
+
+/* ============ AUDIO · IMÁGENES · VIDEO ============ */
+:root{--audio:#A78BFA;--img:#FF6FB5;--video:#FFC24B}
+.card.audio{--c:var(--audio);--l:"MP3"}.card.img{--c:var(--img);--l:"IMG"}.card.video{--c:var(--video);--l:"MP4"}
+.card.audio .thumb::after,.card.img .thumb::after,.card.video .thumb::after{font-size:5.4rem;bottom:-.9rem}
+.drop[data-t=audio]{--c:var(--audio)}.drop[data-t=img]{--c:var(--img)}.drop[data-t=video]{--c:var(--video)}
+@keyframes sway{from{transform:rotate(-9deg)}to{transform:rotate(9deg) translateY(-4px)}}
+@keyframes flashp{50%{opacity:0;transform:scale(1.7)}}
+.hopn{transform-origin:24px 40px;animation:sway .45s ease-in-out infinite alternate}   /* Audio: una nota que baila */
+.cam{animation:walkbob .3s ease-in-out infinite alternate}                             /* Imagen: una cámara con flash */
+.flash{transform-origin:46px 19px;animation:flashp .7s steps(2) infinite}
+.card.audio .ch{bottom:8px}.card.img .ch{bottom:6px}.card.video .ch{bottom:8px}       /* Video: un carrete que rueda */
+.card.audio .walk::after{height:8px;opacity:.4;background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 7px)}
+.card.video .walk::after{height:9px;opacity:.35;background:repeating-linear-gradient(90deg,currentColor 0 8px,transparent 8px 12px)}
+
+/* ============ PROGRAMACIÓN (calendario) ============ */
+.sched{border:1px solid var(--line);border-radius:14px;padding:.8rem 1rem 1rem;display:grid;gap:.8rem;margin:0;min-width:0}
+.sched legend{padding:0 .5rem;font-weight:700;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.sched label{gap:.4rem}
+select,input[type=datetime-local]{font:inherit;font-weight:400;padding:.8rem .9rem;color:var(--ink);background:var(--bg);border:2px solid transparent;border-radius:12px;width:100%}
+select:focus,input[type=datetime-local]:focus{border-color:var(--ink);outline:none}
+.meta .sch{color:#FFC24B;border-color:rgba(255,194,75,.4);background:rgba(255,194,75,.1)}
+.meta .sch.bad{color:var(--danger);border-color:rgba(255,107,94,.45);background:rgba(255,107,94,.1)}

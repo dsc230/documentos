@@ -17,16 +17,17 @@ const CONFIG = {
    ╚══════════════════════════════════════════════════════════════════╝ */
 
 const MANIFEST = "data/documents.json";
-const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt"];            // lista blanca de formatos
+const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
 /* SEGURIDAD: cada documento leído del repositorio se valida; lo que no cumpla se descarta.
    Así un archivo data/documents.json alterado no puede inyectar HTML ni apuntar a rutas ajenas. */
+const isoOrNull = (v) => { if (!v) return null; const t = new Date(v); return isNaN(t) ? null : t.toISOString(); };
 function safeDoc(d) {
   if (!d || typeof d !== "object") return null;
   const id = String(d.id ?? ""), e = String(d.ext ?? "").toLowerCase(), path = String(d.path ?? "");
   if (!/^[\w-]{1,64}$/.test(id) || !OKEXT.includes(e) || !/^files\/[\w.\-]{1,200}$/.test(path) || path.includes("..")) return null;
   const when = new Date(d.updatedAt);
   return { id, ext: e, type: TYPES[e].key, path, title: String(d.title ?? "").slice(0, 90), description: String(d.description ?? "").slice(0, 300),
-    fileName: String(d.fileName ?? path.split("/").pop()).slice(0, 120), size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString() };
+    fileName: String(d.fileName ?? path.split("/").pop()).slice(0, 120), size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
 }
 const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/`;
 const RAW = `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/`;
@@ -37,7 +38,12 @@ const TYPES = {
   pptx: { key: "ppt",   label: "PowerPoint", letter: "P" },
   doc:  { key: "word",  label: "Word",       letter: "W" },   // formato antiguo
   xls:  { key: "excel", label: "Excel",      letter: "X" },   // formato antiguo
-  ppt:  { key: "ppt",   label: "PowerPoint", letter: "P" }    // formato antiguo
+  ppt:  { key: "ppt",   label: "PowerPoint", letter: "P" },   // formato antiguo
+  mp3:  { key: "audio", label: "Audio",      icon: "note" },
+  jpg:  { key: "img",   label: "Imagen",     icon: "pic" },
+  jpeg: { key: "img",   label: "Imagen",     icon: "pic" },
+  png:  { key: "img",   label: "Imagen",     icon: "pic" },
+  mp4:  { key: "video", label: "Video",      icon: "play" }
 };
 
 /* ---------- Utilidades ---------- */
@@ -63,12 +69,25 @@ const fileToB64 = (file) => new Promise((ok, no) => {
   const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(file);
 });
 
+/* ---------- Programación: "visible desde" y "eliminar el" ---------- */
+const isExpired = (d, grace = 0) => !!d.expiresAt && Date.parse(d.expiresAt) + grace <= Date.now();
+const isScheduled = (d) => !!d.publishAt && Date.parse(d.publishAt) > Date.now();
+const visible = (d) => isAdmin || (!isExpired(d) && !isScheduled(d));       // el público solo ve lo vigente; tú ves todo
+const fmtLeft = (ms) => ms < 36e5 ? Math.max(1, Math.ceil(ms / 6e4)) + " min" : ms < 1728e5 ? Math.floor(ms / 36e5) + " h " + Math.floor(ms / 6e4) % 60 + " min" : Math.floor(ms / 864e5) + " días";
+const fmtDT = (iso) => new Date(iso).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function schedChips(d) {
+  let s = "";
+  if (isScheduled(d)) s += `<span class="sch">Aparece el ${esc(fmtDT(d.publishAt))}</span>`;
+  if (d.expiresAt) s += isExpired(d) ? '<span class="sch bad">Vencido</span>' : `<span class="sch" data-exp="${esc(d.expiresAt)}">Se elimina en ${fmtLeft(Date.parse(d.expiresAt) - Date.now())}</span>`;
+  return s;
+}
+
 /* ---------- Estado ---------- */
 let docs = [], filter = "all", term = "", editing = null, picked = null, enter = true, freshId = null;
 try { sessionStorage.removeItem("gh_token"); } catch {}      // limpieza: versiones anteriores lo guardaban de forma permanente
 let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}   // tu "llave": solo dura mientras la pestaña esté abierta
 var idleT;
-let isAdmin = false;
+let isAdmin = false, lastSig = "";
 
 /* ---------- API de GitHub ---------- */
 async function gh(path, opts = {}) {
@@ -125,12 +144,17 @@ async function load() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !picked) load(); });
 
 /* ---------- Dibujar tarjetas ---------- */
-const sheetIcon = (l) => `<svg viewBox="0 0 64 78" fill="none" aria-hidden="true">
+const GLYPH = {
+  note: '<path d="M26 62V38l18-4v22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="62" r="5" fill="#fff"/><circle cx="40" cy="56" r="5" fill="#fff"/>',
+  pic: '<circle cx="42" cy="40" r="4.5" fill="#fff"/><path d="M16 64l12-16 8 10 6-7 10 13z" fill="#fff"/>',
+  play: '<path d="M26 40v22l20-11z" fill="#fff"/>'
+};
+const sheetIcon = (t) => `<svg viewBox="0 0 64 78" fill="none" aria-hidden="true">
   <path d="M6 4h34l18 18v52H6z" fill="currentColor"/><path d="M40 4v18h18" fill="#fff" opacity=".35"/>
-  <text x="32" y="60" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">${l}</text></svg>`;
+  ${t.icon ? GLYPH[t.icon] : `<text x="32" y="60" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">${t.letter}</text>`}</svg>`;
 
 function render() {
-  const list = docs.filter((d) => (filter === "all" || d.type === filter) &&
+  const list = docs.filter((d) => visible(d) && (filter === "all" || d.type === filter) &&
     `${d.title} ${d.description}`.toLowerCase().includes(term));
   $("count").textContent = list.length ? `${list.length} documento${list.length > 1 ? "s" : ""}` : "";
   $("empty").hidden = list.length > 0;
@@ -141,10 +165,10 @@ function render() {
   $("grid").innerHTML = list.map((d, i) => {
     const t = TYPES[d.ext] || TYPES.docx;
     return `<article class="card ${t.key}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${esc(d.id)}">
-      <div class="thumb">${sheetIcon(t.letter)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
+      <div class="thumb">${sheetIcon(t)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
-        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span></div>
+        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${schedChips(d)}</div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${esc(d.id)}" type="button">Editar / reemplazar</button>
@@ -152,6 +176,7 @@ function render() {
       </div></article>`;
   }).join("");
   $("grid").querySelectorAll(".card").forEach((el, i) => el.style.setProperty("--i", Math.min(i, 12)));
+  lastSig = docs.filter(visible).map((d) => d.id).join(",");
 }
 
 /* ---------- Búsqueda y filtros ---------- */
@@ -200,15 +225,46 @@ $("loginForm").addEventListener("submit", async (e) => {
 if (token) verifyToken().then((ok) => ok ? setAdmin(true) : (token = "", sessionStorage.removeItem("gh_token")));
 
 /* ---------- Formulario: elegir / arrastrar archivo ---------- */
-async function sniff(file) {                // firma real del archivo: .docx/.xlsx/.pptx son ZIP ("PK"); .doc/.xls/.ppt son OLE (D0 CF 11 E0)
-  const b = new Uint8Array(await file.slice(0, 8).arrayBuffer()), e = ext(file.name);
+const PRESET = { "1h": 36e5, "24h": 864e5, "7d": 6048e5, "30d": 2592e6 };
+const p2 = (n) => String(n).padStart(2, "0");
+const toLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+function syncSched() {                                   // muestra el calendario solo cuando eliges "fecha y hora"
+  for (const [sel, inp] of [["pubSel", "pubAt"], ["expSel", "expAt"]]) {
+    const on = $(sel).value === "custom"; $(inp).hidden = !on;
+    if (on && !$(inp).value) $(inp).value = toLocalInput(Date.now() + 36e5);
+  }
+}
+["pubSel", "expSel"].forEach((id) => $(id).addEventListener("change", syncSched));
+function readSched() {
+  const pub = $("pubSel").value === "custom" && $("pubAt").value ? new Date($("pubAt").value) : null;
+  const base = pub || new Date(); let exp = null;
+  if ($("expSel").value === "custom") exp = $("expAt").value ? new Date($("expAt").value) : null;
+  else if (PRESET[$("expSel").value]) exp = new Date(base.getTime() + PRESET[$("expSel").value]);
+  if ((pub && isNaN(pub)) || (exp && isNaN(exp))) return { err: "Revisa las fechas elegidas" };
+  if (exp && exp <= base) return { err: "La fecha de eliminación debe ser posterior a la de publicación" };
+  return { pub, exp };
+}
+function fillSched(d) {
+  $("pubSel").value = d.publishAt ? "custom" : "now"; $("expSel").value = d.expiresAt ? "custom" : "never";
+  syncSched(); if (d.publishAt) $("pubAt").value = toLocalInput(d.publishAt); if (d.expiresAt) $("expAt").value = toLocalInput(d.expiresAt);
+}
+async function sniff(file) {                // firma real del archivo (no basta con la extensión)
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer()); let e = ext(file.name); if (e === "jpeg") e = "jpg";
   const zip = b[0] === 0x50 && b[1] === 0x4B, ole = b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0;
-  return ["docx", "xlsx", "pptx"].includes(e) ? zip : ole;
+  switch (e) {
+    case "docx": case "xlsx": case "pptx": return zip;                                           // Office moderno = ZIP
+    case "doc": case "xls": case "ppt": return ole;                                              // Office antiguo = OLE
+    case "png": return [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A].every((v, i) => b[i] === v);
+    case "jpg": return b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
+    case "mp3": return (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0);   // etiqueta ID3 o cabecera de audio
+    case "mp4": return b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70;         // "ftyp"
+    default: return false;
+  }
 }
 async function setFile(file) {
   if (!file) return;
-  if (!OKEXT.includes(ext(file.name))) return toast("Solo se aceptan .docx, .doc, .xlsx, .xls, .pptx o .ppt");
-  if (file.size > 50 * 1048576) return toast("El archivo supera 50 MB");
+  if (!OKEXT.includes(ext(file.name))) return toast("Formatos permitidos: Word, Excel, PowerPoint, .jpg, .png, .mp3 y .mp4");
+  if (file.size > 30 * 1048576) return toast("El archivo supera 30 MB. Comprímelo antes de subirlo.");
   if (!(await sniff(file))) { picked = null; $("file").value = ""; return toast("El contenido no coincide con su extensión. Archivo rechazado."); }
   picked = file;
   $("drop").classList.remove("picked"); void $("drop").offsetWidth; $("drop").classList.add("picked"); $("drop").dataset.t = TYPES[ext(file.name)].key; SFX.play("pick");
@@ -221,7 +277,7 @@ $("file").addEventListener("change", (e) => setFile(e.target.files[0]));
 $("drop").addEventListener("drop", (e) => { e.preventDefault(); setFile(e.dataTransfer.files[0]); });
 
 function resetForm() {
-  editing = null; picked = null; $("docForm").reset(); $("bar").hidden = true;
+  editing = null; picked = null; $("docForm").reset(); syncSched(); $("bar").hidden = true;
   $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo";
   $("formTitle").textContent = "Publicar un documento"; $("saveBtn").textContent = "Publicar";
   $("cancelBtn").hidden = true; $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("drop").classList.remove("picked");
@@ -234,10 +290,11 @@ $("docForm").addEventListener("submit", async (e) => {
   const title = $("title").value.trim().slice(0, 90), description = $("desc").value.trim().slice(0, 300);
   if (!editing && !picked) return toast("Elige un archivo para publicar");
   if (!title) return toast("Escribe un título");
+  const sc = readSched(); if (sc.err) return toast(sc.err);
   $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo archivo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
   try {
-    const patch = { title, description, updatedAt: new Date().toISOString() };
+    const patch = { title, description, updatedAt: new Date().toISOString(), publishAt: sc.pub ? sc.pub.toISOString() : null, expiresAt: sc.exp ? sc.exp.toISOString() : null };
     if (picked) {                                   // archivo nuevo (publicar o reemplazar)
       const e2 = ext(picked.name);
       const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}`;
@@ -267,7 +324,7 @@ $("grid").addEventListener("click", async (e) => {
   const d = docs.find((x) => x.id === b.dataset.id); if (!d) return;
   if (b.dataset.act === "edit") {
     resetForm(); editing = d;
-    $("title").value = d.title; $("desc").value = d.description;
+    $("title").value = d.title; $("desc").value = d.description; fillSched(d);
     $("dropText").textContent = "Toca para reemplazar el archivo (opcional)";
     $("formTitle").textContent = "Editar: " + d.title; $("saveBtn").textContent = "Guardar cambios";
     $("cancelBtn").hidden = false; $("adminPanel").scrollIntoView({ behavior: "smooth" });
@@ -363,7 +420,12 @@ const CHARS = {
   word: `<svg class="ch" viewBox="0 0 56 56"><g class="wr"><path d="M8 48l3-11L38 10l8 8-27 27z" fill="currentColor"/><path d="M8 48l3-11 8 8z" class="sv-f" opacity=".55"/><path d="M40 8l4-4 8 8-4 4z" fill="currentColor" opacity=".6"/></g></svg>`,
   excel: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><text x="24" y="33" text-anchor="middle" font-size="28" font-weight="800" font-family="sans-serif" class="sv-f">\u03A3</text></g></svg>`
 };
-const SAYS = { ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…" };
+Object.assign(CHARS, {
+  audio: `<svg class="ch" viewBox="0 0 48 48"><g class="hopn"><path d="M18 36V12l18-4v24" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="36" r="6" fill="currentColor"/><circle cx="32" cy="32" r="6" fill="currentColor"/></g></svg>`,
+  img: `<svg class="ch" viewBox="0 0 56 48"><g class="cam"><rect x="4" y="12" width="48" height="30" rx="6" fill="currentColor"/><rect x="18" y="6" width="14" height="8" rx="2" fill="currentColor"/><circle cx="28" cy="27" r="10" class="sv-f"/><circle cx="28" cy="27" r="6" fill="currentColor"/></g><circle class="flash" cx="46" cy="19" r="3.2" fill="#fff"/></svg>`,
+  video: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><circle cx="24" cy="12" r="5" class="sv-f"/><circle cx="35" cy="30" r="5" class="sv-f"/><circle cx="13" cy="30" r="5" class="sv-f"/><circle cx="24" cy="24" r="3" class="sv-f"/></g></svg>`
+});
+const SAYS = { ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…", audio: "Descargando tu audio…", img: "Revelando tu imagen…", video: "Cargando tu video…" };
 
 $("grid").addEventListener("click", async (e) => {
   const a = e.target.closest(".dl"); if (!a) return;
@@ -371,7 +433,7 @@ $("grid").addEventListener("click", async (e) => {
   if (a.classList.contains("busy")) return;
   askNotif();
   const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
-  const kind = card.classList.contains("excel") ? "excel" : card.classList.contains("word") ? "word" : "ppt";
+  const kind = ["excel", "word", "audio", "img", "video"].find((k) => card.classList.contains(k)) || "ppt";
   let real = 8, shown = 8; const MIN = 2600;      // el personaje tarda al menos 2.6 s en cruzar, aunque el archivo baje al instante
   const prog = (p) => { shown = p; fill.style.width = p + "%"; a.style.setProperty("--p", p / 100); };
   a.querySelector(".walk").innerHTML = CHARS[kind];
@@ -544,3 +606,28 @@ function touchIdle() {
   idleT = setTimeout(() => { token = ""; try { sessionStorage.removeItem("gh_token"); } catch {} setAdmin(false); toast("Sesión cerrada por inactividad"); }, IDLE_MS);
 }
 ["pointerdown", "keydown"].forEach((ev) => addEventListener(ev, touchIdle, { passive: true }));
+
+/* =====================================================================
+   RELOJ DE PROGRAMACIÓN (cada 30 s)
+   · El público deja de ver lo vencido al instante (sin recargar).
+   · Si estás en modo administrador, borra del repositorio lo vencido hace +10 min.
+   · Cuando tú no estás, lo borra el robot de GitHub (limpiar-vencidos.yml).
+   ===================================================================== */
+let purging = false;
+async function purgeExpired() {
+  const dead = docs.filter((d) => isExpired(d, 10 * 6e4)); if (!isAdmin || purging || !dead.length) return;
+  purging = true;
+  try {
+    const ids = new Set(dead.map((d) => d.id));
+    await mutate((l) => l.filter((x) => !ids.has(x.id)), "Eliminar vencidos");
+    for (const d of dead) await removeFile(d.path);
+    toast(`${dead.length} archivo(s) vencido(s) eliminado(s)`);
+  } catch { /* si el robot lo hizo primero, no pasa nada */ } finally { purging = false; }
+}
+function tick() {
+  const sig = docs.filter(visible).map((d) => d.id).join(",");
+  if (sig !== lastSig && !document.querySelector(".dl.busy")) render();
+  document.querySelectorAll("[data-exp]").forEach((el) => { const ms = Date.parse(el.dataset.exp) - Date.now(); el.textContent = ms > 0 ? "Se elimina en " + fmtLeft(ms) : "Vencido"; });
+  purgeExpired();
+}
+setInterval(tick, 3e4);

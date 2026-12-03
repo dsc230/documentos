@@ -1,0 +1,47 @@
+# Robot gratuito de GitHub: cada 15 minutos borra los archivos cuya fecha de eliminación ya pasó.
+# Va en el repositorio en la ruta:  .github/workflows/limpiar-vencidos.yml
+name: Eliminar archivos vencidos
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:          # también puedes ejecutarlo a mano desde la pestaña Actions
+permissions:
+  contents: write
+concurrency:
+  group: limpieza
+  cancel-in-progress: false
+jobs:
+  limpiar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Quitar documentos vencidos
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, datetime
+          F = "data/documents.json"
+          if not os.path.exists(F):
+              raise SystemExit("Aún no hay documentos")
+          ahora = datetime.datetime.now(datetime.timezone.utc)
+          def vencido(d):
+              e = d.get("expiresAt")
+              if not e:
+                  return False
+              try:
+                  return datetime.datetime.fromisoformat(e.replace("Z", "+00:00")) <= ahora
+              except ValueError:
+                  return False
+          docs = json.load(open(F, encoding="utf-8"))
+          for d in docs:
+              p = str(d.get("path", ""))
+              if vencido(d) and p.startswith("files/") and ".." not in p:
+                  subprocess.run(["git", "rm", "-f", "--ignore-unmatch", "--", p], check=False)
+          json.dump([d for d in docs if not vencido(d)], open(F, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          PY
+          git add -A data files
+          git diff --cached --quiet && { echo "Nada vencido"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Eliminar archivos vencidos"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push
