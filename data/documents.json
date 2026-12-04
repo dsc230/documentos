@@ -1,46 +1,64 @@
 [
  {
   "id": "a99eb6d8-ba93-460d-915d-2d7eae9c5de0",
-  "title": "Tabla_Adm",
-  "description": "b̶̖̤̋́̋̾̔͗̆͊̊̆́͑̌͆͊̈́ẹ̷͓̺̰̽̍͛̉̐̔͋̓̚͜t̵̏͛̃̍́̈̚͜͝ y̷̧̰̲͍̝̘̗̩̑̇͐̾̽̏͊͑̇̃̉͜o̶̯͎̱͐̇͋̅̃̈́͋̽̊̀̓͊̃́͋̓u̴̢̠͎̲̗̮̤̥̪̖̦͈͕͛̈́̀̒̒̄̚͠️c̸̛͕̯͂̐̓͗͊͛͝â̸̙͐͑̌̿͛̽️ṉ̵͓̬͈̞̥̭̥̇̓̔͋’t̵̏͛̃̍́̈̚͜͝ d̴̨̢̤̗̦͚̺̭̤͙̹̃̕o̶̯͎̱͐̇͋̅̃̈́͋̽̊̀̓͊̃́͋̓ t̵̏͛̃̍́̈̚͜͝ȟ̸̨̯̲̝̳͓͎̭͖͊̄̔̽̓̂̋̇̋̀̕̚͜i̵̢̢̡͚̩̞̥͕̜̻̫̩̐̈͘͜️Ş̵̛̳̍̃̏͆̏̂̎͌͘͝͝͝͝",
-  "updatedAt": "2026-12-03T00:28:32.368Z",
-  "path": "files/1796257712368_Tabla_Adm.pptx",
-  "fileName": "Tabla_Adm.pptx",
-  "size": 381547,
   "ext": "pptx",
-  "type": "ppt"
+  "type": "ppt",
+  "path": "files/1796344986665_Tabla_Adm.pptx.enc",
+  "title": "Tabla_Adm",
+  "description": "bẹt you️câ️ṉ’t do tȟi️Ş",
+  "fileName": "Tabla_Adm.pptx",
+  "lock": {
+   "s": "C0GU/JUCZWGSavwhPs9iKQ==",
+   "i": "JGENTGxqsc4N+6xt",
+   "n": 250000,
+   "c": "J2lzs0ZBb1n62+uo5QbTvBLc",
+   "ci": "7mTumVLxVZvOYN81"
+  },
+  "size": 381547,
+  "updatedAt": "2026-12-04T00:43:05.317Z",
+  "publishAt": null,
+  "expiresAt": null
  },
  {
   "id": "cf937eb5-ec98-40df-baba-6027ef02b49c",
+  "ext": "pptx",
+  "type": "ppt",
+  "path": "files/1796257687001_Tabla_Marco.pptx",
   "title": "Tabla_Marco",
   "description": "Tabla periódica.",
-  "updatedAt": "2026-12-03T00:28:07.001Z",
-  "path": "files/1796257687001_Tabla_Marco.pptx",
   "fileName": "Tabla_Marco.pptx",
+  "lock": null,
   "size": 397667,
-  "ext": "pptx",
-  "type": "ppt"
+  "updatedAt": "2026-12-03T00:28:07.001Z",
+  "publishAt": null,
+  "expiresAt": null
  },
  {
   "id": "a132e282-8c23-4865-8d9d-d5b5d931a0dd",
+  "ext": "pptx",
+  "type": "ppt",
+  "path": "files/1796257665405_Tabla_Nose.pptx",
   "title": "Tabla_Nose",
   "description": "Tabla periódica.",
-  "updatedAt": "2026-12-03T00:27:45.405Z",
-  "path": "files/1796257665405_Tabla_Nose.pptx",
   "fileName": "Tabla_Nose.pptx",
+  "lock": null,
   "size": 365108,
-  "ext": "pptx",
-  "type": "ppt"
+  "updatedAt": "2026-12-03T00:27:45.405Z",
+  "publishAt": null,
+  "expiresAt": null
  },
  {
   "id": "d85ecf41-4310-469d-a3ba-b60d24f058cc",
+  "ext": "pptx",
+  "type": "ppt",
+  "path": "files/1796257646409_Tabla_Sebas.pptx",
   "title": "Tabla_Sebas",
   "description": "Tabla periódica.",
-  "updatedAt": "2026-12-03T00:27:26.409Z",
-  "path": "files/1796257646409_Tabla_Sebas.pptx",
   "fileName": "Tabla_Sebas.pptx",
+  "lock": null,
   "size": 288063,
-  "ext": "pptx",
-  "type": "ppt"
+  "updatedAt": "2026-12-03T00:27:26.409Z",
+  "publishAt": null,
+  "expiresAt": null
  }
 ]
