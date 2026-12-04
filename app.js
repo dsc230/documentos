@@ -101,7 +101,7 @@ function schedChips(d) {
 
 /* ---------- Estado ---------- */
 let docs = [], filter = "all", term = "", editing = null, picked = null, enter = true, freshId = null;
-try { sessionStorage.removeItem("gh_token"); } catch {}      // limpieza: versiones anteriores lo guardaban de forma permanente
+try { localStorage.removeItem("gh_token"); localStorage.removeItem("vault_v1"); } catch {}      // limpieza: borra copias antiguas del token que versiones anteriores guardaban en este navegador
 let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}   // tu "llave": solo dura mientras la pestaña esté abierta
 var idleT;
 let isAdmin = false, lastSig = "";
@@ -214,12 +214,15 @@ function setAdmin(on) {
   render();
 }
 // Comprueba que el token realmente puede escribir en tu repositorio
+let tokenWhy = "";
 async function verifyToken() {
   try {
-    const r = await fetch(`https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`,
-      { headers: { Authorization: `Bearer ${token}` } });
-    return r.ok && (await r.json()).permissions?.push === true;
-  } catch { return false; }
+    const r = await fetch(`https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 401) { tokenWhy = "Token incorrecto o vencido. Crea uno nuevo en GitHub."; return false; }
+    if (!r.ok) { tokenWhy = "Este token no tiene acceso al repositorio " + CONFIG.repo + ". Al crearlo elige ese repositorio."; return false; }
+    if ((await r.json()).permissions?.push !== true) { tokenWhy = "El token no puede escribir. Activa Contents: Read and write."; return false; }
+    return true;
+  } catch { tokenWhy = "No hay conexión con GitHub. Revisa tu internet."; return false; }
 }
 $("adminBtn").addEventListener("click", () => {
   if (!configured) return toast("Primero configura tu usuario y repositorio en app.js");
@@ -227,42 +230,21 @@ $("adminBtn").addEventListener("click", () => {
   openLogin();
 });
 $("loginCancel").addEventListener("click", () => $("loginDlg").close());
-const VKEY = "vault_v1", getVault = () => { try { return JSON.parse(localStorage.getItem(VKEY) || "null"); } catch { return null; } };
-let loginMode = "vault";
-async function vaultSeal(user, pw, tok) {                 // tu token se guarda cifrado con tu usuario + contraseña
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), n = 250000, key = await deriveKey(user, pw, salt, n);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(tok)));
-  return { u: user.trim().toLowerCase(), s: b64(salt), i: b64(iv), n, c: b64(ct) };
-}
-async function vaultOpen(v, user, pw) {
-  if (!v || user.trim().toLowerCase() !== v.u) throw new Error("usuario");
-  const key = await deriveKey(user, pw, unb64(v.s), clamp(+v.n || 250000, 1e5, 1e6));
-  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(v.i) }, key, unb64(v.c)));
-}
-function setLoginMode(m) {
-  loginMode = m; const v = getVault(), vm = m === "vault";
-  $("tokRow").hidden = vm; $("admPass").autocomplete = vm ? "current-password" : "new-password";
-  $("admUser").placeholder = vm ? "Usuario" : "Crea un usuario"; $("admPass").placeholder = vm ? "Contraseña" : "Crea una contraseña (mín. 8)";
-  $("loginHint").textContent = vm ? "Entra con tu usuario y contraseña." : v ? "Entra con tu token de GitHub." : "Primera vez: pega tu token y crea un usuario y contraseña para este dispositivo.";
-  $("loginMode").textContent = vm ? "Usar token de GitHub" : "Volver a usuario y contraseña"; $("loginMode").hidden = !vm && !v;
-}
 function openLogin() {
-  const v = getVault(); $("loginErr").hidden = true; $("admPass").value = ""; $("pass").value = ""; $("admUser").value = v ? v.u : "";
-  setLoginMode(v ? "vault" : "token"); $("loginDlg").showModal();
+  $("loginErr").hidden = true; $("pass").value = "";
+  try { $("admUser").value = localStorage.getItem("admin_name") || ""; } catch {}      // solo se recuerda el nombre, NUNCA el token
+  $("loginDlg").showModal();
 }
-$("loginMode").addEventListener("click", () => setLoginMode(loginMode === "vault" ? "token" : "vault"));
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 $("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault(); const go = $("loginGo"), user = $("admUser").value.trim(), pw = $("admPass").value;
+  e.preventDefault(); const go = $("loginGo"), name = cleanText($("admUser").value.trim(), 40);
+  token = $("pass").value.replace(/\s/g, "");                                       // quita espacios o saltos de línea del pegado
   const fail = (msg) => { token = ""; $("loginErr").textContent = msg; $("loginErr").hidden = false; const f = $("loginForm"); f.classList.remove("shake"); void f.offsetWidth; f.classList.add("shake"); SFX.play("error"); };
+  if (token.length < 20) return fail("Pega tu token de GitHub completo (empieza con github_pat_ o ghp_).");
   go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
   try {
-    if (loginMode === "vault") { try { token = await vaultOpen(getVault(), user, pw); } catch { return fail("Usuario o contraseña incorrectos."); } }
-    else { token = $("pass").value.trim(); if (user.length < 3 || pw.length < 8) return fail("Crea un usuario (mín. 3) y una contraseña (mín. 8 caracteres)."); }
-    if (!(await verifyToken())) return fail(loginMode === "vault" ? "El token guardado ya no sirve. Usa el token de GitHub." : "Token no válido o sin permiso de escritura en este repositorio.");
-    if (loginMode === "token") { try { localStorage.setItem(VKEY, JSON.stringify(await vaultSeal(user, pw, token))); } catch {} }
-    try { sessionStorage.setItem("gh_token", token); } catch {}
-    $("loginDlg").close(); setAdmin(true); toast("Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60);
+    if (!(await verifyToken())) return fail(tokenWhy);
+    try { sessionStorage.setItem("gh_token", token); localStorage.setItem("admin_name", name); } catch {}
+    $("loginDlg").close(); setAdmin(true); toast(name ? `Hola, ${name}. Modo administrador activado` : "Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60);
   } finally { go.disabled = false; go.classList.remove("busy"); go.textContent = "Entrar"; }
 });
 if (token) verifyToken().then((ok) => ok ? setAdmin(true) : (token = "", sessionStorage.removeItem("gh_token")));
@@ -344,7 +326,8 @@ $("docForm").addEventListener("submit", async (e) => {
   if (!title) { showTab(1); return toast("Escribe un título"); }
   const sc = readSched(); if (sc.err) { showTab(2); return toast(sc.err); }
   const lockOn = $("lockOn").checked, lu = $("lockUser").value.trim(), lp = $("lockPass").value;
-  if (lockOn && !picked) { showTab(2); return toast("Para proteger con contraseña, vuelve a elegir el archivo"); }
+  if (lockOn && !picked && !editing) { showTab(2); return toast("Elige primero el archivo que quieres proteger"); }
+  if (lockOn && !picked && editing && editing.lock) { showTab(2); return toast("Este archivo ya está protegido. Para cambiar usuario o contraseña, vuelve a elegir el archivo."); }
   if (lockOn && (lu.length < 3 || lp.length < 8)) { showTab(2); return toast("Usuario de mínimo 3 letras y contraseña de mínimo 8 caracteres"); }
   $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo archivo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
@@ -357,10 +340,16 @@ $("docForm").addEventListener("submit", async (e) => {
       const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}${lock ? ".enc" : ""}`;
       await putFile(path, up);
       Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock });
+    } else if (editing && !editing.lock && lockOn) {          // proteger un archivo ya publicado: se baja, se cifra aquí y se sube de nuevo
+      $("saveBtn").textContent = "Protegiendo archivo…";
+      const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
+      const enc = await encryptFile(new File([await res.arrayBuffer()], editing.fileName), lu, lp);
+      const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
+      await putFile(path, enc.file); Object.assign(patch, { path, lock: enc.lock });
     }
     if (editing) {
       await mutate((l) => l.map((d) => d.id === editing.id ? { ...d, ...patch } : d), "Actualizar " + title);
-      if (picked) await removeFile(editing.path);   // borra el archivo viejo
+      if (patch.path) await removeFile(editing.path);   // borra el archivo anterior
       toast("Cambios guardados");
     } else {
       const nd = { id: crypto.randomUUID(), ...patch };
@@ -489,7 +478,7 @@ $("grid").addEventListener("click", async (e) => {
   e.preventDefault();
   if (a.classList.contains("busy")) return;
   const doc = docs.find((x) => x.id === a.closest(".card").dataset.card); let key = null;
-  if (doc && doc.lock) { key = await askUnlock(doc); if (!key) return; }
+  if (doc && doc.lock) { if (!$("unlockDlg")) return toast("Actualiza index.html para usar descargas protegidas"); key = await askUnlock(doc); if (!key) return; }
   askNotif();
   const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
   const kind = ["excel", "word", "audio", "img", "video"].find((k) => card.classList.contains(k)) || "ppt";

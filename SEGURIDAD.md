@@ -44,3 +44,8 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - **Git guarda historial**: un archivo eliminado deja de estar en el sitio y en la rama, pero quien conozca el enlace de una versión anterior (commit) podría seguir descargándolo. No uses este sistema para información confidencial.
 - **"Visible desde" no es secreto**: el archivo y la lista ya están en el repositorio público; solo se oculta en la página.
 - El robot usa el permiso integrado de GitHub (`contents: write`), no tu token. Revisa en la pestaña Actions que siga activo: GitHub desactiva los robots programados de repositorios públicos tras 60 días sin actividad.
+
+## Acceso con usuario y contraseña + descargas protegidas
+- **Administrador:** entras con tu usuario de GitHub y tu token (el token es la contraseña). El token se guarda solo mientras la pestaña esté abierta y caduca a los 30 min sin actividad; solo se recuerda el nombre de usuario, nunca el token. El navegador puede ofrecerte guardarlo en su gestor de contraseñas.
+- **Descarga protegida:** el archivo se **cifra en tu teléfono antes de subirse**; en GitHub solo hay datos cifrados. Quien descarga escribe usuario y contraseña y el archivo se descifra en su teléfono. Esto sí protege el contenido (no es solo un candado visual). Si se olvida la contraseña no hay forma de recuperar el archivo. Las contraseñas débiles se pueden adivinar probando muchas combinaciones: usa 12 caracteres o más.
+- **Texto manipulado:** títulos y descripciones se limpian de caracteres invisibles, de cambio de dirección y de marcas apiladas ("texto zalgo"), y las tarjetas recortan cualquier desborde. Si no publicaste tú un documento con texto raro, revoca tu token en GitHub y crea otro.

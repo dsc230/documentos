@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b0f19">
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="logo.png" alt=""></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
@@ -68,13 +68,12 @@
     <form id="loginForm" method="dialog">
       <div class="avatar" aria-hidden="true"></div>
       <h2>Modo administrador</h2>
-      <p class="hint" id="loginHint"></p>
-      <label class="fld ic-user"><input id="admUser" type="text" maxlength="40" autocomplete="username" aria-label="Usuario"></label>
-      <label class="fld ic-lock"><input id="admPass" type="password" maxlength="100" aria-label="Contraseña"></label>
-      <label class="fld ic-key" id="tokRow" hidden><input id="pass" type="password" placeholder="Token de GitHub" autocomplete="off" aria-label="Token de GitHub"></label>
+      <p class="hint">Entra con tu usuario de GitHub y tu token. El token es tu contraseña.</p>
+      <label class="fld ic-user"><input id="admUser" name="username" type="text" placeholder="Tu usuario" maxlength="40" autocomplete="username" aria-label="Usuario"></label>
+      <label class="fld ic-key"><input id="pass" name="password" type="password" placeholder="Token de GitHub" autocomplete="current-password" aria-label="Token de GitHub"></label>
       <p id="loginErr" class="err" hidden></p>
       <button id="loginGo" class="go" type="submit">Entrar</button>
-      <div class="links"><button id="loginMode" class="lnk" type="button"></button><button id="loginCancel" class="lnk" type="button">Cancelar</button></div>
+      <div class="links"><span></span><button id="loginCancel" class="lnk" type="button">Cancelar</button></div>
     </form>
   </dialog>
   <dialog id="unlockDlg" class="glass">
@@ -130,6 +129,6 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 </html>
