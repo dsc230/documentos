@@ -1,0 +1,11 @@
+# Cabeceras de seguridad REALES. GitHub Pages las ignora; sirven si algún día pasas a
+# Netlify o Cloudflare Pages (suben este archivo tal cual), o las copias a Cloudflare (Reglas de transformación).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin

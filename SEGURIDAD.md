@@ -49,3 +49,15 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - **Administrador:** entras con tu usuario de GitHub y tu token (el token es la contraseña). El token se guarda solo mientras la pestaña esté abierta y caduca a los 30 min sin actividad; solo se recuerda el nombre de usuario, nunca el token. El navegador puede ofrecerte guardarlo en su gestor de contraseñas.
 - **Descarga protegida:** el archivo se **cifra en tu teléfono antes de subirse**; en GitHub solo hay datos cifrados. Quien descarga escribe usuario y contraseña y el archivo se descifra en su teléfono. Esto sí protege el contenido (no es solo un candado visual). Si se olvida la contraseña no hay forma de recuperar el archivo. Las contraseñas débiles se pueden adivinar probando muchas combinaciones: usa 12 caracteres o más.
 - **Texto manipulado:** títulos y descripciones se limpian de caracteres invisibles, de cambio de dirección y de marcas apiladas ("texto zalgo"), y las tarjetas recortan cualquier desborde. Si no publicaste tú un documento con texto raro, revoca tu token en GitHub y crea otro.
+
+## Lista sin límite, caché sin conexión y vista previa
+- **Lista pública:** los visitantes leen `data/documents.json` desde `raw.githubusercontent.com` (no desde la API de GitHub, que limita a 60 consultas por hora por red). Los cambios pueden tardar hasta ~1 minuto en verse para el público; tú, como administrador, ves todo al instante.
+- **Caché sin conexión (`sw.js`):** guarda la página, estilos, código e íconos para abrir rápido; la lista de archivos y los archivos nunca se guardan en esa caché (solo la última lista en el dispositivo, para mostrarla sin internet). Al cambiar la versión (`?v=NN` en `index.html`) cambia también `VER` en `sw.js`.
+- **Vista previa:** se descarga y se descifra en el dispositivo; el texto de Word, Excel y PowerPoint se muestra como texto (nunca como HTML). Por eso la política CSP incluye `media-src blob:`.
+
+## Registro de visitas (opcional, apagado por defecto)
+- Se activa escribiendo tu código de **GoatCounter** en `CONFIG.stats` de `app.js`. Sin código no se envía nada a nadie.
+- Se envía una imagen de 1 píxel con: página, tamaño de pantalla y de dónde llegó la persona (los enlaces compartidos desde la tarjeta llevan una etiqueta: WhatsApp, Correo o Enlace copiado). GoatCounter deduce tipo de dispositivo, navegador y país aproximado. **Sin cookies ni scripts de terceros**, y no se identifica a las personas.
+- No se cuentan: tus visitas como administrador (el dispositivo queda marcado al iniciar sesión), ni a quien tenga activado "No rastrear".
+- Aviso de privacidad: el pie de página cambia solo para informar del conteo cuando está activado.
+- Límite: WhatsApp y otras apps no siempre indican de dónde viene un clic; por eso se etiquetan los enlaces compartidos.

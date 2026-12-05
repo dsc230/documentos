@@ -2,30 +2,31 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script src="boot.js"></script>
+  <script src="boot.js?v=21"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="icon-192.png">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b0f19">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
-  <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="logo.png" alt=""></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
+  <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="icon-192.png" alt="" width="112" height="112" fetchpriority="high"></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
 
 
   <!-- ENCABEZADO -->
   <header class="top">
     <div class="stage" aria-hidden="true"><canvas id="fx"></canvas><i class="fi w">W</i><i class="fi x">X</i><i class="fi p">P</i></div>
     <div>
-      <div class="eyebrow"><img src="logo.png" alt=""><span>Biblioteca de plantillas</span></div>
+      <div class="eyebrow"><img src="icon-192.png" alt="" width="28" height="28"><span>Biblioteca de plantillas</span></div>
       <h1>Documentos para descargar</h1>
       <p>Plantillas, hojas de cálculo y presentaciones listas para usar.</p>
     </div>
@@ -38,6 +39,7 @@
       <div class="who"><span class="live">Sesión activa</span><p>Administra tus archivos con estos botones.</p></div>
       <div class="abtns">
         <button id="btnNew" class="btn primary" type="button">Publicar archivo</button>
+        <button id="btnStats" class="btn ghost" type="button">Estadísticas</button>
         <button id="btnClean" class="btn ghost" type="button">Limpiar vencidos</button>
         <button id="btnOut" class="btn ghost" type="button">Cerrar sesión</button>
       </div>
@@ -45,7 +47,7 @@
 
     <!-- BÚSQUEDA Y FILTROS -->
     <section class="tools">
-      <input id="search" type="search" placeholder="Buscar por título o descripción" aria-label="Buscar documentos">
+      <div class="sbox"><input id="search" type="search" placeholder="Buscar por título, palabra o formato" aria-label="Buscar documentos" autocomplete="off"><button id="searchX" class="sx" type="button" aria-label="Borrar búsqueda" hidden>×</button></div>
       <div class="chips" id="chips" role="group" aria-label="Filtrar por tipo">
         <button class="chip on" data-f="all" type="button">Todos</button>
         <button class="chip" data-f="word" type="button">Word</button>
@@ -58,10 +60,29 @@
     </section>
 
     <!-- LISTA (se llena desde app.js) -->
-    <p id="count" class="count" aria-live="polite"></p>
+    <div class="listbar"><p id="count" class="count" aria-live="polite"></p>
+      <label class="sort">Ordenar<select id="sortSel" aria-label="Ordenar documentos"><option value="new">Más recientes</option><option value="az">Alfabético (A–Z)</option><option value="big">Más pesados</option><option value="soon">Vencen pronto</option></select></label></div>
     <section id="grid" class="grid"></section>
     <p id="empty" class="empty" hidden></p>
   </main>
+
+  <footer class="foot">
+    <div class="fgrid">
+      <details><summary>Quién administra este sitio</summary>
+        <p>Este sitio lo administra <a id="ftOwner" href="#" target="_blank" rel="noopener noreferrer">@usuario</a>. Solo el administrador puede publicar, editar o eliminar archivos. Si algo no debería estar aquí, avísale para retirarlo.</p></details>
+      <details><summary>Términos de uso</summary>
+        <ul><li>Los archivos se ofrecen tal cual, sin garantías. Revísalos con tu antivirus antes de abrirlos.</li>
+        <li>Úsalos solo para fines lícitos y respeta los derechos de autor: no los vendas ni los presentes como propios.</li>
+        <li>El administrador puede cambiar o retirar archivos en cualquier momento; algunos tienen fecha de eliminación automática.</li></ul></details>
+      <details><summary>Privacidad y archivos cifrados</summary>
+        <ul><li id="ftPriv1">No hay cuentas, cookies de seguimiento ni analítica. En tu dispositivo solo se guardan preferencias como el sonido o tu récord del juego.</li>
+        <li id="ftStats" hidden>Este sitio cuenta visitas de forma anónima con GoatCounter, sin cookies ni datos personales: se registran el tipo de dispositivo, el navegador, el país aproximado y desde dónde llegaste (por ejemplo, un enlace de WhatsApp). No se identifica a las personas.</li>
+        <li>Los archivos con contraseña se cifran (AES-256) en el teléfono del administrador antes de subirse. Tu usuario y contraseña se usan únicamente en tu dispositivo para abrirlos: no se envían a ningún servidor. Si se olvidan, el archivo no se puede recuperar.</li>
+        <li>El título, la descripción y el nombre del archivo no van cifrados. El sitio está en GitHub Pages (GitHub puede registrar datos técnicos de las visitas) y carga tipografías de Google Fonts.</li></ul></details>
+    </div>
+    <p class="fcopy">© <span id="ftYear"></span> · Información general, no sustituye asesoría legal.</p>
+  </footer>
+
 
   <!-- DIÁLOGO DE ACCESO -->
   <dialog id="loginDlg" class="glass">
@@ -70,7 +91,7 @@
       <h2>Modo administrador</h2>
       <p class="hint">Entra con tu usuario de GitHub y tu token. El token es tu contraseña.</p>
       <label class="fld ic-user"><input id="admUser" name="username" type="text" placeholder="Tu usuario" maxlength="40" autocomplete="username" aria-label="Usuario"></label>
-      <label class="fld ic-key"><input id="pass" name="password" type="password" placeholder="Token de GitHub" autocomplete="current-password" aria-label="Token de GitHub"></label>
+      <label class="fld ic-key"><input id="pass" name="password" type="password" placeholder="Token de GitHub" autocomplete="current-password" aria-label="Token de GitHub"><button type="button" class="eye" data-eye="pass" aria-label="Mostrar token"></button></label>
       <p id="loginErr" class="err" hidden></p>
       <button id="loginGo" class="go" type="submit">Entrar</button>
       <div class="links"><span></span><button id="loginCancel" class="lnk" type="button">Cancelar</button></div>
@@ -82,7 +103,7 @@
       <h2>Descarga protegida</h2>
       <p class="hint" id="unlockName"></p>
       <label class="fld ic-user"><input id="unlockUser" type="text" placeholder="Usuario" maxlength="40" autocomplete="off" aria-label="Usuario"></label>
-      <label class="fld ic-lock"><input id="unlockPass" type="password" placeholder="Contraseña" maxlength="100" autocomplete="off" aria-label="Contraseña"></label>
+      <label class="fld ic-lock"><input id="unlockPass" type="password" placeholder="Contraseña" maxlength="100" autocomplete="off" aria-label="Contraseña"><button type="button" class="eye" data-eye="unlockPass" aria-label="Mostrar contraseña"></button></label>
       <p id="unlockErr" class="err" hidden>Usuario o contraseña incorrectos.</p>
       <button id="unlockGo" class="go" type="submit">Descargar</button>
       <div class="links"><span></span><button id="unlockCancel" class="lnk" type="button">Cancelar</button></div>
@@ -116,7 +137,7 @@
           <label class="chk"><input type="checkbox" id="lockOn"><span>Pedir usuario y contraseña para descargar</span></label>
           <div id="lockBox" class="lockbox" hidden>
             <label>Usuario<input id="lockUser" type="text" maxlength="40" autocomplete="off"></label>
-            <label>Contraseña (mínimo 8)<input id="lockPass" type="password" maxlength="100" autocomplete="new-password"></label>
+            <label>Contraseña (mínimo 8)<span class="pw"><input id="lockPass" type="password" maxlength="100" autocomplete="new-password"><button type="button" class="eye" data-eye="lockPass" aria-label="Mostrar contraseña"></button></span></label>
             <p class="hint">El archivo se cifra en tu teléfono antes de subirse. Si olvidas la contraseña no se puede recuperar.</p>
           </div>
         </fieldset>
@@ -126,9 +147,25 @@
     </form>
   </dialog>
 
+  <!-- ESTADÍSTICAS (solo administrador) -->
+  <dialog id="statsDlg" class="sheet viewer">
+    <div class="vwrap">
+      <header class="sh"><h2>Estadísticas de tu biblioteca</h2><button id="statsX" class="x" type="button" aria-label="Cerrar estadísticas">×</button></header>
+      <div id="statsBody" class="vbody stats"></div>
+    </div>
+  </dialog>
+
+  <!-- VISTA PREVIA -->
+  <dialog id="viewDlg" class="sheet viewer">
+    <div class="vwrap">
+      <header class="sh"><h2 id="viewTitle"></h2><button id="viewX" class="x" type="button" aria-label="Cerrar vista previa">×</button></header>
+      <div id="viewBody" class="vbody"></div>
+    </div>
+  </dialog>
+
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=18"></script>
+  <script type="module" src="app.js?v=21"></script>
 </body>
 </html>

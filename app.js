@@ -10,7 +10,8 @@
 const CONFIG = {
   owner:  "dsc230",
   repo:   "documentos",
-  branch: "main"
+  branch: "main",
+  stats:  ""     // (opcional) tu código de GoatCounter para contar visitas anónimas; pasos en el panel Estadísticas
 };
 /* ╔══════════════════════════════════════════════════════════════════╗
    ║  👆👆👆                      FIN                      👆👆👆       ║
@@ -32,6 +33,8 @@ async function encryptFile(file, user, pass) {
 const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
 /* SEGURIDAD: cada documento leído del repositorio se valida; lo que no cumpla se descarta.
    Así un archivo data/documents.json alterado no puede inyectar HTML ni apuntar a rutas ajenas. */
+const norm = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036F]/g, "").toLowerCase();       // "presentacion" encuentra "Presentación"
+const reduce = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const cleanText = (s, max) => String(s ?? "").normalize("NFC")
   .replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, "")   // control, invisibles y cambios de dirección
   .replace(/[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/g, "").slice(0, max);          // marcas sueltas apiladas (texto "zalgo"); las tildes normales (á, ñ) ya vienen unidas tras NFC
@@ -67,7 +70,7 @@ const TYPES = {
 const $ = (id) => document.getElementById(id);
 const ext = (n) => n.split(".").pop().toLowerCase();
 const esc = (s = "") => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmtSize = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(1) + " MB";
+const fmtSize = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(1) + " MB" : (b / 1073741824).toFixed(2) + " GB";
 const fmtDate = (d) => d.toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
 const configured = !CONFIG.owner.startsWith("TU_");
 let toastTimer;
@@ -102,9 +105,12 @@ function schedChips(d) {
 /* ---------- Estado ---------- */
 let docs = [], filter = "all", term = "", editing = null, picked = null, enter = true, freshId = null;
 try { localStorage.removeItem("gh_token"); localStorage.removeItem("vault_v1"); } catch {}      // limpieza: borra copias antiguas del token que versiones anteriores guardaban en este navegador
-let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}   // tu "llave": solo dura mientras la pestaña esté abierta
+let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}
+const hadSession = !!token;                  // si ya había sesión de administrador al abrir, esa visita no se cuenta   // tu "llave": solo dura mientras la pestaña esté abierta
 var idleT;
-let isAdmin = false, lastSig = "";
+let isAdmin = false, lastSig = "", sortBy = "new";
+const SORTS = { new: (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt), az: (a, b) => a.title.localeCompare(b.title, "es", { sensitivity: "base" }),
+  big: (a, b) => b.size - a.size, soon: (a, b) => (a.expiresAt ? Date.parse(a.expiresAt) : Infinity) - (b.expiresAt ? Date.parse(b.expiresAt) : Infinity) };
 
 /* ---------- API de GitHub ---------- */
 async function gh(path, opts = {}) {
@@ -126,6 +132,19 @@ async function readManifest() {
   return { list: (Array.isArray(raw) ? raw : []).map(safeDoc).filter(Boolean), sha: f ? f.sha : undefined };
 }
 // Aplica un cambio a la lista leyéndola fresca, para no pisar cambios previos
+/* Los VISITANTES leen la lista desde raw.githubusercontent.com (sin límite de 60/hora de la API de GitHub).
+   Se pide con un número que cambia cada minuto: GitHub sirve una copia compartida y fresca, sin saturarse. */
+async function readPublic() {
+  const bust = Math.floor(Date.now() / 6e4);
+  for (const url of [RAW + MANIFEST + "?t=" + bust, MANIFEST + "?t=" + bust]) {        // 1º RAW; 2º la propia página como plan B
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      if (r.status === 404) return [];                                                  // aún no hay documentos
+      if (r.ok) { const raw = await r.json(); return (Array.isArray(raw) ? raw : []).map(safeDoc).filter(Boolean); }
+    } catch { /* se intenta con el siguiente */ }
+  }
+  throw new Error("sin conexión");
+}
 async function mutate(fn, message) {
   const { list, sha } = await readManifest();
   const next = fn(list);
@@ -148,15 +167,24 @@ const splashT0 = performance.now(); let splashDone = false;
 function hideSplash() {
   if (splashDone) return; splashDone = true;
   const s = $("splash"); if (!s) return;
-  setTimeout(() => { s.classList.add("hide"); enter = true; render(); setTimeout(() => s.remove(), 600); }, Math.max(0, 1100 - (performance.now() - splashT0)));
+  setTimeout(() => { s.classList.add("hide"); enter = true; render(); setTimeout(() => s.remove(), 600); setTimeout(() => { if (!spot() && /^#d-/.test(location.hash)) toast("Ese archivo ya no está disponible"); }, 450); }, Math.max(0, 1100 - (performance.now() - splashT0)));
 }
 setTimeout(hideSplash, 6000);
 
 async function load() {
   if (!configured) { render(); return hideSplash(); }
-  try { docs = (await readManifest()).list; enter = true; render(); }
-  catch { toast("No se pudo cargar la lista. Revisa usuario/repositorio en app.js."); }
-  finally { hideSplash(); }
+  try {
+    let list = null;
+    if (token) { try { list = (await readManifest()).list; } catch {} }            // administrador: API (necesita datos frescos)
+    docs = list || await readPublic();                                              // visitantes: RAW
+    try { localStorage.setItem("last_list", JSON.stringify(docs)); } catch {}
+    enter = true; render();
+  } catch {                                                                         // sin internet: se muestra la última lista guardada
+    try {
+      docs = JSON.parse(localStorage.getItem("last_list") || "[]").map(safeDoc).filter(Boolean); enter = true; render();
+      toast(docs.length ? "Sin conexión: mostrando la última lista guardada" : "No se pudo cargar la lista. Revisa tu conexión.");
+    } catch { toast("No se pudo cargar la lista."); }
+  } finally { hideSplash(); }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !picked) load(); });
 
@@ -170,9 +198,19 @@ const sheetIcon = (t) => `<svg viewBox="0 0 64 78" fill="none" aria-hidden="true
   <path d="M6 4h34l18 18v52H6z" fill="currentColor"/><path d="M40 4v18h18" fill="#fff" opacity=".35"/>
   ${t.icon ? GLYPH[t.icon] : `<text x="32" y="60" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">${t.letter}</text>`}</svg>`;
 
+const shareUrl = (d, s = "") => `${location.origin}${location.pathname}${s ? "?s=" + s : ""}#d-${d.id}`;      // ?s= dice por dónde se compartió (wa, mail, link)
+function shareRow(d) {                                    // Ver · Enlace · WhatsApp · Correo
+  const id = esc(d.id), uw = shareUrl(d, "wa"), um = shareUrl(d, "mail");
+  return `<div class="share">
+    <button class="mini" type="button" data-act="view" data-id="${id}" aria-label="Vista previa">Ver</button>
+    <button class="mini" type="button" data-act="copy" data-id="${id}" aria-label="Copiar enlace">Enlace</button>
+    <a class="mini wa" href="https://wa.me/?text=${encodeURIComponent(d.title + " — " + uw)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+    <a class="mini mail" href="mailto:?subject=${encodeURIComponent(d.title)}&amp;body=${encodeURIComponent("Te comparto este archivo: " + um)}">Correo</a></div>`;
+}
 function render() {
   const list = docs.filter((d) => visible(d) && (filter === "all" || d.type === filter) &&
-    `${d.title} ${d.description}`.toLowerCase().includes(term));
+    norm(`${d.title} ${d.description} ${d.fileName} ${d.ext}`).includes(term));
+  list.sort(SORTS[sortBy]);
   $("count").textContent = list.length ? `${list.length} documento${list.length > 1 ? "s" : ""}` : "";
   $("empty").hidden = list.length > 0;
   $("empty").textContent = !configured ? "Falta poner tu usuario y repositorio en app.js."
@@ -187,6 +225,7 @@ function render() {
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
         <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
+        ${shareRow(d)}
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${esc(d.id)}" type="button">Editar / reemplazar</button>
           <button class="btn ghost danger" data-act="del" data-id="${esc(d.id)}" type="button">Eliminar</button></div>` : ""}
@@ -197,7 +236,9 @@ function render() {
 }
 
 /* ---------- Búsqueda y filtros ---------- */
-$("search").addEventListener("input", (e) => { term = e.target.value.trim().toLowerCase(); render(); });
+$("search").addEventListener("input", (e) => { term = norm(e.target.value.trim()); $("searchX").hidden = !e.target.value; render(); });
+$("searchX").addEventListener("click", () => { $("search").value = ""; $("searchX").hidden = true; term = ""; render(); $("search").focus(); });
+$("sortSel").addEventListener("change", (e) => { sortBy = e.target.value; enter = true; render(); });
 $("chips").addEventListener("click", (e) => {
   const b = e.target.closest(".chip"); if (!b) return;
   filter = b.dataset.f; enter = true;
@@ -231,7 +272,7 @@ $("adminBtn").addEventListener("click", () => {
 });
 $("loginCancel").addEventListener("click", () => $("loginDlg").close());
 function openLogin() {
-  $("loginErr").hidden = true; $("pass").value = "";
+  hidePw(); $("loginErr").hidden = true; $("pass").value = "";
   try { $("admUser").value = localStorage.getItem("admin_name") || ""; } catch {}      // solo se recuerda el nombre, NUNCA el token
   $("loginDlg").showModal();
 }
@@ -243,7 +284,7 @@ $("loginForm").addEventListener("submit", async (e) => {
   go.disabled = true; go.classList.add("busy"); go.textContent = "Verificando…";
   try {
     if (!(await verifyToken())) return fail(tokenWhy);
-    try { sessionStorage.setItem("gh_token", token); localStorage.setItem("admin_name", name); } catch {}
+    try { sessionStorage.setItem("gh_token", token); localStorage.setItem("admin_name", name); localStorage.setItem("no_stats", "1"); } catch {}      // tus propias visitas no cuentan
     $("loginDlg").close(); setAdmin(true); toast(name ? `Hola, ${name}. Modo administrador activado` : "Modo administrador activado"); SFX.play("unlock"); burst(innerWidth / 2, 170, 60);
   } finally { go.disabled = false; go.classList.remove("busy"); go.textContent = "Entrar"; }
 });
@@ -306,7 +347,7 @@ function resetForm() {
   editing = null; picked = null; $("docForm").reset(); syncSched(); $("bar").hidden = true;
   $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo";
   $("formTitle").textContent = "Publicar un documento"; $("saveBtn").textContent = "Publicar";
-  $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("lockBox").hidden = true; showTab(0); closePub(); $("drop").classList.remove("picked");
+  $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("lockBox").hidden = true; hidePw(); showTab(0); closePub(); $("drop").classList.remove("picked");
 }
 $("cancelBtn").addEventListener("click", resetForm); $("pubX").addEventListener("click", resetForm);
 $("pubDlg").addEventListener("cancel", (e) => { e.preventDefault(); resetForm(); });
@@ -316,6 +357,7 @@ const openPub = () => { if (!$("pubDlg").open) $("pubDlg").showModal(); }, close
 $("lockOn").addEventListener("change", () => { $("lockBox").hidden = !$("lockOn").checked; });
 $("btnNew").addEventListener("click", () => { resetForm(); openPub(); });
 $("btnOut").addEventListener("click", () => $("adminBtn").click());
+$("btnStats").addEventListener("click", () => openStats());
 $("btnClean").addEventListener("click", () => { if (!docs.some((d) => isExpired(d))) return toast("No hay archivos vencidos"); purgeExpired(0); });
 
 /* ---------- Publicar o guardar cambios ---------- */
@@ -329,19 +371,19 @@ $("docForm").addEventListener("submit", async (e) => {
   if (lockOn && !picked && !editing) { showTab(2); return toast("Elige primero el archivo que quieres proteger"); }
   if (lockOn && !picked && editing && editing.lock) { showTab(2); return toast("Este archivo ya está protegido. Para cambiar usuario o contraseña, vuelve a elegir el archivo."); }
   if (lockOn && (lu.length < 3 || lp.length < 8)) { showTab(2); return toast("Usuario de mínimo 3 letras y contraseña de mínimo 8 caracteres"); }
-  $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo archivo…" : "Guardando…";
+  $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
   try {
     const patch = { title, description, updatedAt: new Date().toISOString(), publishAt: sc.pub ? sc.pub.toISOString() : null, expiresAt: sc.exp ? sc.exp.toISOString() : null };
     if (picked) {                                   // archivo nuevo (publicar o reemplazar)
       const e2 = ext(picked.name);
       let up = picked, lock = null;
-      if (lockOn) { $("saveBtn").textContent = "Cifrando…"; const enc = await encryptFile(picked, lu, lp); up = enc.file; lock = enc.lock; $("saveBtn").textContent = "Subiendo archivo…"; }
+      if (lockOn) { $("saveBtn").textContent = "Cifrando…"; const enc = await encryptFile(picked, lu, lp); up = enc.file; lock = enc.lock; $("saveBtn").textContent = "Subiendo…"; }
       const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}${lock ? ".enc" : ""}`;
       await putFile(path, up);
       Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock });
     } else if (editing && !editing.lock && lockOn) {          // proteger un archivo ya publicado: se baja, se cifra aquí y se sube de nuevo
-      $("saveBtn").textContent = "Protegiendo archivo…";
+      $("saveBtn").textContent = "Protegiendo…";
       const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
       const enc = await encryptFile(new File([await res.arrayBuffer()], editing.fileName), lu, lp);
       const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
@@ -366,8 +408,11 @@ $("docForm").addEventListener("submit", async (e) => {
 
 /* ---------- Editar / eliminar desde las tarjetas ---------- */
 $("grid").addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-act]"); if (!b || !isAdmin) return;
+  const b = e.target.closest("[data-act]"); if (!b) return;
   const d = docs.find((x) => x.id === b.dataset.id); if (!d) return;
+  if (b.dataset.act === "view") return openPreview(d);
+  if (b.dataset.act === "copy") return copyLink(d);
+  if (!isAdmin) return;
   if (b.dataset.act === "edit") {
     resetForm(); editing = d;
     $("title").value = d.title; $("desc").value = d.description; fillSched(d);
@@ -502,7 +547,7 @@ $("grid").addEventListener("click", async (e) => {
     const url = URL.createObjectURL(blob), s = document.createElement("a");
     s.href = url; s.download = a.getAttribute("download"); document.body.append(s); s.click(); s.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    a.classList.add("done"); lbl.textContent = "¡Descargado!";
+    a.classList.add("done"); lbl.textContent = "¡Descargado!"; if (doc) track("/descarga/" + doc.id, doc.title, true);
     SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
     notify("Descarga completa", a.getAttribute("download"));
   } catch { clearInterval(timer); if (key) toast("No se pudo abrir el archivo protegido"); else if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
@@ -573,7 +618,7 @@ function step() {
 
 // Al presionar: sonido, onda dentro del botón y anillo en el punto de contacto
 document.addEventListener("pointerdown", (e) => {
-  const b = e.target.closest(".btn, .chip, .dl");
+  const b = e.target.closest(".btn, .chip, .dl, .mini");
   if (b) {
     SFX.play(b.matches(".chip") ? "chip" : b.matches(".dl") ? "" : "click");
     if (!calm) {
@@ -621,14 +666,14 @@ async function notify(title, body) {
   try {                                            // 1) Notificación real de Android / sistema (si diste permiso)
     if ("Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification(title, { body, icon: "logo.png", badge: "badge-96.png", tag: "descarga", renotify: true, vibrate: [90, 40, 90] });
+      await reg.showNotification(title, { body, icon: "icon-192.png", badge: "badge-96.png", tag: "descarga", renotify: true, vibrate: [90, 40, 90] });
       return;
     }
   } catch {}
   let n = document.querySelector(".notif");       // 2) Si no hay permiso: aviso dentro de la página
   if (!n) {
     n = document.createElement("div"); n.className = "notif"; n.setAttribute("role", "status");
-    n.innerHTML = '<img src="logo.png" alt=""><div><b></b><span></span></div><i></i>'; document.body.append(n);
+    n.innerHTML = '<img src="icon-192.png" alt=""><div><b></b><span></span></div><i></i>'; document.body.append(n);
   }
   n.querySelector("b").textContent = title; n.querySelector("span").textContent = body;
   n.classList.remove("show"); void n.offsetWidth; n.classList.add("show");
@@ -688,7 +733,7 @@ setInterval(tick, 3e4);
 function askUnlock(d) {
   return new Promise((resolve) => {
     const dlg = $("unlockDlg"), f = $("unlockForm"); let settled = false;
-    $("unlockErr").hidden = true; $("unlockName").textContent = d.title; f.reset();
+    hidePw(); $("unlockErr").hidden = true; $("unlockName").textContent = d.title; f.reset();
     const done = (v) => { if (settled) return; settled = true; f.onsubmit = null; if (dlg.open) dlg.close(); resolve(v); };
     dlg.onclose = () => done(null); $("unlockCancel").onclick = () => done(null);
     f.onsubmit = async (e) => {
@@ -702,3 +747,190 @@ function askUnlock(d) {
     dlg.showModal();
   });
 }
+
+/* =====================================================================
+   OJITO PARA VER LA CONTRASEÑA
+   ===================================================================== */
+function hidePw() { document.querySelectorAll(".eye").forEach((b) => { const i = $(b.dataset.eye); if (i) i.type = "password"; b.classList.remove("on"); b.setAttribute("aria-label", "Mostrar"); }); }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".eye"); if (!b) return;
+  const i = $(b.dataset.eye), show = i.type === "password"; i.type = show ? "text" : "password"; b.classList.toggle("on", show); b.setAttribute("aria-label", show ? "Ocultar" : "Mostrar"); i.focus();
+});
+
+/* =====================================================================
+   COMPARTIR: copiar enlace directo y resaltar la tarjeta al abrirlo (#d-id)
+   ===================================================================== */
+async function copyLink(d) {
+  const u = shareUrl(d, "link");
+  try { await navigator.clipboard.writeText(u); }
+  catch { const t = document.createElement("textarea"); t.value = u; t.setAttribute("readonly", ""); document.body.append(t); t.select(); try { document.execCommand("copy"); } catch {} t.remove(); }
+  toast("Enlace copiado"); SFX.play("pick");
+}
+function spot() {
+  const m = /^#d-([\w-]{1,64})$/.exec(location.hash); if (!m) return false;
+  const el = document.querySelector(`[data-card="${m[1]}"]`); if (!el) return false;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }); el.classList.add("spot"); setTimeout(() => el.classList.remove("spot"), 2600);
+  const dd = docs.find((x) => x.id === m[1]); if (dd) track("/doc/" + dd.id, dd.title);
+  return true;
+}
+addEventListener("hashchange", () => { if (!spot() && /^#d-/.test(location.hash)) toast("Ese archivo ya no está disponible"); });
+
+/* =====================================================================
+   VISTA PREVIA (todo ocurre en tu teléfono): imágenes, audio, video y texto de Word/Excel/PowerPoint
+   ===================================================================== */
+const MIMES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", mp3: "audio/mpeg", mp4: "video/mp4" };
+let viewUrl = "";
+const vmsg = (t) => { const p = document.createElement("p"); p.className = "vmsg"; p.textContent = t; return p; };
+function closeView() { const dlg = $("viewDlg"); if (dlg.open) dlg.close(); $("viewBody").replaceChildren(); if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = ""; } }
+$("viewX").addEventListener("click", closeView); $("viewDlg").addEventListener("close", closeView);
+
+async function zipRead(buf, want, maxBytes = 8e6) {       // lector mínimo de .zip (los .docx/.xlsx/.pptx son zips)
+  const v = new DataView(buf), u8 = new Uint8Array(buf); let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("zip");
+  const n = Math.min(v.getUint16(eocd + 10, true), 4000); let p = v.getUint32(eocd + 16, true); const out = {};
+  for (let k = 0; k < n; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
+    const nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + el + cl;
+    if (!want(name) || usize > maxBytes) continue;
+    const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u8.subarray(start, start + csize);
+    out[name] = new TextDecoder().decode(method === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()));
+  }
+  return out;
+}
+const xmlDoc = (s) => new DOMParser().parseFromString(s, "application/xml");
+const paras = (doc, p, t) => [...doc.getElementsByTagNameNS("*", p)].map((el) => [...el.getElementsByTagNameNS("*", t)].map((x) => x.textContent).join("")).filter((s) => s.trim());
+const colIdx = (ref) => { let n = 0; for (const ch of ref.replace(/\d/g, "")) n = n * 26 + ch.charCodeAt(0) - 64; return Math.max(0, n - 1); };
+async function officePreview(ext, buf) {
+  const box = document.createElement("div"); box.className = "vdoc";
+  const add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; box.append(el); };
+  if (ext === "docx") {
+    const z = await zipRead(buf, (n) => n === "word/document.xml");
+    paras(xmlDoc(z["word/document.xml"] || "<x/>"), "p", "t").slice(0, 500).forEach((t) => add("p", t));
+  } else if (ext === "pptx") {
+    const z = await zipRead(buf, (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
+    Object.keys(z).sort((a, b) => a.match(/slide(\d+)/)[1] - b.match(/slide(\d+)/)[1]).slice(0, 60).forEach((name) => {
+      add("h4", "Diapositiva " + name.match(/slide(\d+)/)[1]); paras(xmlDoc(z[name]), "p", "t").forEach((t) => add("p", t));
+    });
+  } else {
+    const z = await zipRead(buf, (n) => n === "xl/sharedStrings.xml" || n === "xl/worksheets/sheet1.xml");
+    const ss = [...xmlDoc(z["xl/sharedStrings.xml"] || "<x/>").getElementsByTagNameNS("*", "si")].map((si) => [...si.getElementsByTagNameNS("*", "t")].map((x) => x.textContent).join(""));
+    const rows = [...xmlDoc(z["xl/worksheets/sheet1.xml"] || "<x/>").getElementsByTagNameNS("*", "row")].slice(0, 40), table = document.createElement("table");
+    for (const r of rows) {
+      const cells = [];
+      for (const c of r.getElementsByTagNameNS("*", "c")) {
+        const v = c.getElementsByTagNameNS("*", "v")[0], is = c.getElementsByTagNameNS("*", "t")[0];
+        cells[colIdx(c.getAttribute("r") || "A1")] = c.getAttribute("t") === "s" && v ? (ss[+v.textContent] ?? "") : v ? v.textContent : is ? is.textContent : "";
+      }
+      const tr = table.insertRow(); for (let i = 0; i < Math.min(Math.max(cells.length, 1), 12); i++) tr.insertCell().textContent = cells[i] ?? "";
+    }
+    if (rows.length) { const w = document.createElement("div"); w.className = "vscroll"; w.append(table); box.append(w); add("p", "Se muestran las primeras filas de la primera hoja."); }
+  }
+  return box.childNodes.length ? box : vmsg("Este documento no tiene texto para mostrar.");
+}
+async function openPreview(d) {
+  let key = null; if (d.lock) { key = await askUnlock(d); if (!key) return; }
+  const dlg = $("viewDlg"), body = $("viewBody"); closeView(); $("viewTitle").textContent = d.title; body.append(vmsg("Cargando vista previa…")); dlg.showModal();
+  try {
+    const res = await fetch(RAW + encodeURI(d.path)); if (!res.ok) throw new Error("red");
+    let buf = await res.arrayBuffer(); if (key) buf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(d.lock.i) }, key, buf);
+    let node;
+    if (MIMES[d.ext]) {
+      viewUrl = URL.createObjectURL(new Blob([buf], { type: MIMES[d.ext] }));
+      node = document.createElement(d.ext === "mp3" ? "audio" : d.ext === "mp4" ? "video" : "img");
+      if (node.tagName === "IMG") node.alt = d.title; else { node.controls = true; node.preload = "metadata"; if (node.tagName === "VIDEO") node.playsInline = true; }
+      node.src = viewUrl;
+    } else if (["docx", "xlsx", "pptx"].includes(d.ext)) node = await officePreview(d.ext, buf);
+    else node = vmsg("Los formatos antiguos (.doc, .xls, .ppt) no tienen vista previa. Puedes descargarlo.");
+    body.replaceChildren(node); track("/vista/" + d.id, d.title, true);
+  } catch { body.replaceChildren(vmsg("No se pudo cargar la vista previa.")); }
+}
+
+/* =====================================================================
+   PIE DE PÁGINA
+   ===================================================================== */
+{
+  const a = $("ftOwner"); a.href = "https://github.com/" + encodeURIComponent(CONFIG.owner); a.textContent = "@" + CONFIG.owner;
+  $("ftYear").textContent = new Date().getFullYear();
+  if (matchMedia("(min-width:900px)").matches) document.querySelectorAll(".foot details").forEach((x) => { x.open = true; });
+}
+
+/* =====================================================================
+   REGISTRO DE VISITAS (opcional): conteo anónimo con GoatCounter, SIN scripts de terceros
+   · Solo se envía una imagen de 1 píxel con: página, tamaño de pantalla y de dónde llegó la persona.
+   · GoatCounter deduce dispositivo, navegador y país aproximado. No hay cookies ni se identifica a nadie.
+   · No cuenta tus visitas como administrador ni a quien tenga activado "No rastrear".
+   · Desactivado mientras CONFIG.stats esté vacío.
+   ===================================================================== */
+const STATS_ON = /^[a-z0-9-]{2,40}$/.test(CONFIG.stats);
+function refSource() {                                    // de dónde llegó: etiqueta del enlace compartido o la página anterior
+  const tag = { wa: "WhatsApp", mail: "Correo", link: "Enlace copiado" }[new URLSearchParams(location.search).get("s")];
+  return tag || document.referrer || "";
+}
+function track(path, title, event) {
+  if (!STATS_ON || isAdmin || token || hadSession || navigator.doNotTrack === "1") return;
+  try { if (localStorage.getItem("no_stats")) return; } catch {}                // este dispositivo ya entró como administrador
+  const q = new URLSearchParams({ p: path, t: title || document.title, s: `${screen.width},${screen.height},${window.devicePixelRatio || 1}`, r: refSource(), rnd: Math.random().toString(36).slice(2) });
+  if (event) q.set("e", "true");
+  new Image().src = `https://${CONFIG.stats}.goatcounter.com/count?${q}`;
+}
+setTimeout(() => { track(location.pathname, document.title); if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, 1500);
+if (STATS_ON) {
+  $("ftPriv1").textContent = "No hay cuentas ni cookies de seguimiento. En tu dispositivo solo se guardan preferencias como el sonido o tu récord del juego.";
+  $("ftStats").hidden = false;
+}
+
+/* =====================================================================
+   ESTADÍSTICAS DEL ADMINISTRADOR (gráficos SVG sin librerías)
+   ===================================================================== */
+const SVGNS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs = {}, text) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const KINDS = [["word", "Word"], ["excel", "Excel"], ["ppt", "PowerPoint"], ["video", "Video"], ["audio", "Audio"], ["img", "Imágenes"]];
+
+function barRows(rows, total, cls) {                      // una fila = texto arriba + barra proporcional abajo
+  const W = 360, H = 40, svg = sv("svg", { viewBox: `0 0 ${W} ${rows.length * H}`, role: "img", "aria-label": "Gráfico de barras" });
+  rows.forEach((r, i) => {
+    const y = i * H, pct = total ? r.size / total * 100 : 0;
+    svg.append(sv("text", { x: 0, y: y + 13, class: "sv-t" }, `${r.l} · ${r.n} archivo${r.n === 1 ? "" : "s"}`));
+    svg.append(sv("text", { x: W, y: y + 13, class: "sv-m", "text-anchor": "end" }, `${pct < 1 && pct > 0 ? "<1" : Math.round(pct)}% · ${fmtSize(r.size)}`));
+    svg.append(sv("rect", { x: 0, y: y + 20, width: W, height: 10, rx: 5, class: "bar-track" }));
+    if (pct > 0) svg.append(sv("rect", { x: 0, y: y + 20, width: Math.max(8, W * pct / 100), height: 10, rx: 5, class: "bar-fill " + (r.cls || "bar-" + r.k) }));
+  });
+  return svg;
+}
+function openStats() {
+  const body = $("statsBody"); body.replaceChildren();
+  const now = Date.now(), total = docs.reduce((s, d) => s + d.size, 0);
+  const soon = docs.filter((d) => d.expiresAt && !isExpired(d) && Date.parse(d.expiresAt) - now <= 6048e5).length;
+  const expired = docs.filter((d) => isExpired(d)).length, locked = docs.filter((d) => d.lock).length, sched = docs.filter(isScheduled).length;
+  const tiles = el("div", "stiles");
+  for (const [v, l] of [[docs.length, "Archivos"], [fmtSize(total), "Espacio usado"], [soon, "Vencen esta semana"], [locked, "Con contraseña"]]) { const t = el("div", "stile"); t.append(el("b", "", String(v)), el("span", "", l)); tiles.append(t); }
+  body.append(tiles);
+  if (expired || sched) body.append(el("p", "vmsg", `${expired} vencido${expired === 1 ? "" : "s"} por borrar · ${sched} programado${sched === 1 ? "" : "s"} para publicarse`));
+
+  const space = el("div", "schart"); space.append(el("h3", "", "Espacio por tipo de archivo"));
+  const rows = KINDS.map(([k, l]) => { const f = docs.filter((d) => d.type === k); return { k, l, n: f.length, size: f.reduce((s, d) => s + d.size, 0) }; }).filter((r) => r.n).sort((a, b) => b.size - a.size);
+  space.append(rows.length ? barRows(rows, total) : el("p", "", "Aún no hay archivos publicados."));
+  body.append(space);
+
+  const cap = el("div", "schart"); cap.append(el("h3", "", "Uso del espacio recomendado (1 GB)"));
+  cap.append(barRows([{ l: "Archivos publicados", n: docs.length, size: total, cls: "bar-gb" }], 1073741824), el("p", "", "No incluye el historial de Git: los archivos que borras o reemplazas siguen ocupando espacio ahí."));
+  body.append(cap);
+
+  const vis = el("div", "schart"); vis.append(el("h3", "", "Visitas y dispositivos"));
+  if (!STATS_ON) {
+    vis.append(el("p", "", "Aún no está activado. Para saber cuántas personas entran, desde qué dispositivo y de dónde llegan:"));
+    const ol = el("ol"); for (const t of ["Crea una cuenta gratis en goatcounter.com y elige un código (por ejemplo, minegocio).", "En app.js, dentro de CONFIG, escribe ese código en stats: \"minegocio\".", "Sube app.js de nuevo. Listo: empieza a contar."]) ol.append(el("li", "", t));
+    const a = el("a", "btn primary", "Crear cuenta en GoatCounter"); a.href = "https://www.goatcounter.com"; a.target = "_blank"; a.rel = "noopener noreferrer"; vis.append(ol, a);
+  } else {
+    const n = el("p", "bigv", "…"); vis.append(n, el("p", "", "Visitas totales. En tu panel ves el detalle por dispositivo (celular, tablet, computadora), navegador, país y origen (WhatsApp, correo, buscadores, enlace directo), y qué archivos abren y descargan."));
+    const a = el("a", "btn primary", "Abrir panel de visitas"); a.href = `https://${CONFIG.stats}.goatcounter.com`; a.target = "_blank"; a.rel = "noopener noreferrer"; vis.append(a);
+    fetch(`https://${CONFIG.stats}.goatcounter.com/counter/TOTAL.json`).then((r) => r.ok ? r.json() : Promise.reject()).then((d) => { n.textContent = String(d.count); }).catch(() => { n.textContent = "—"; });
+  }
+  body.append(vis);
+  $("statsDlg").showModal();
+}
+$("statsX").addEventListener("click", () => $("statsDlg").close());
