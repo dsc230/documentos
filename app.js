@@ -11,7 +11,7 @@ const CONFIG = {
   owner:  "dsc230",
   repo:   "documentos",
   branch: "main",
-  stats:  ""     // (opcional) tu código de GoatCounter para contar visitas anónimas; pasos en el panel Estadísticas
+  stats:  "ofidocsx1"     // (opcional) tu código de GoatCounter para contar visitas anónimas; pasos en el panel Estadísticas
 };
 /* ╔══════════════════════════════════════════════════════════════════╗
    ║  👆👆👆                      FIN                      👆👆👆       ║
