@@ -531,3 +531,7 @@ dialog.viewer{width:min(94vw,720px)}
 .bigv{font:800 1.8rem var(--display)}
 
 .schart p.bigv{font:800 1.9rem var(--display);margin:.2rem 0 .5rem}
+
+#splash.fail .bar,#splash.fail .orb{display:none}
+#splash.fail p{max-width:22rem;text-align:center;line-height:1.5}
+#splash.fail p::after{display:none}

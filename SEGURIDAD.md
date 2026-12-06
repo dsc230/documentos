@@ -61,3 +61,12 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - No se cuentan: tus visitas como administrador (el dispositivo queda marcado al iniciar sesión), ni a quien tenga activado "No rastrear".
 - Aviso de privacidad: el pie de página cambia solo para informar del conteo cuando está activado.
 - Límite: WhatsApp y otras apps no siempre indican de dónde viene un clic; por eso se etiquetan los enlaces compartidos.
+
+## Revisión técnica (módulos, sesión, historial)
+- **Cabeceras:** la política CSP ya va en `<meta>` en `index.html` y `juego.html`. Las demás cabeceras de `_headers` (X-Frame-Options, HSTS, nosniff…) NO se pueden poner con `<meta>`; solo funcionan si pasas a Cloudflare o Netlify.
+- **Ventanas:** son elementos `<dialog>`, que el navegador oculta por sí solo hasta que se abren; probado con el CSS bloqueado: ninguna aparece.
+- **Módulos:** `app.js` ya es módulo (`type="module"`). Se separaron `crypto.js` (cifrado) y `office.js` (vista previa de Office). Si subes archivos nuevos y falta alguno, la pantalla de carga avisa en vez de quedarse en blanco.
+- **Subida con progreso:** el avance se mide con `XMLHttpRequest`. El cifrado no lleva barra porque tarda una fracción de segundo; la verificación de la contraseña (PBKDF2) es lo único lento y es a propósito.
+- **Sesión de administrador:** se cierra tras **15 minutos** sin mover, tocar, escribir ni desplazar (se revisa también al volver de segundo plano).
+- **Caché del Service Worker:** la lista (`data/`) y los archivos (`files/`) nunca se guardan en esa caché; solo código, estilos e íconos. La última lista se guarda aparte en el dispositivo y solo se usa sin internet.
+- **Historial de Git:** un archivo borrado sigue en el historial. En Estadísticas ves el **tamaño real** del repositorio (con historial) y un aviso al pasar del 70% de 1 GB. `compactar-historial.yml` (solo manual, experimental) deja un único commit; borra TODO el historial anterior y no se puede deshacer. GitHub puede rechazar el envío por tocar archivos de `.github/workflows`; en ese caso no cambia nada.

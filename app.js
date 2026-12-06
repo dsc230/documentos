@@ -1,3 +1,5 @@
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=22";
+import { officePreview } from "./office.js?v=22";
 /* =====================================================================
    BIBLIOTECA DE DOCUMENTOS — Vanilla JS, SIN Firebase
    Los archivos se guardan en tu repositorio público de GitHub
@@ -18,18 +20,6 @@ const CONFIG = {
    ╚══════════════════════════════════════════════════════════════════╝ */
 
 const MANIFEST = "data/documents.json";
-const b64 = (u8) => btoa(String.fromCharCode(...u8)), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-async function deriveKey(user, pass, salt, iter) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(user.trim().toLowerCase().normalize("NFC") + "\u0000" + pass), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-}
-async function encryptFile(file, user, pass) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), ci = crypto.getRandomValues(new Uint8Array(12)), n = 250000;
-  const key = await deriveKey(user, pass, salt, n);
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, await file.arrayBuffer());
-  const chk = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: ci }, key, new TextEncoder().encode("ok")));     // para verificar la contraseña sin bajar el archivo
-  return { file: new File([ct], file.name + ".enc"), lock: { s: b64(salt), i: b64(iv), n, c: b64(chk), ci: b64(ci) } };
-}
 const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
 /* SEGURIDAD: cada documento leído del repositorio se valida; lo que no cumpla se descarta.
    Así un archivo data/documents.json alterado no puede inyectar HTML ni apuntar a rutas ajenas. */
@@ -151,9 +141,17 @@ async function mutate(fn, message) {
   await gh(MANIFEST, { method: "PUT", body: { message, content: toB64(JSON.stringify(next, null, 1)), sha, branch: CONFIG.branch } });
   docs = next; render();
 }
-async function putFile(path, file) {
-  await gh(path, { method: "PUT", body: { message: "Subir " + file.name, content: await fileToB64(file), branch: CONFIG.branch } });
+function putFile(path, file, onProgress) {          // XMLHttpRequest para poder medir el avance de la subida
+  return fileToB64(file).then((content) => new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest(); x.open("PUT", API + path);
+    x.setRequestHeader("Accept", "application/vnd.github+json"); x.setRequestHeader("Authorization", `Bearer ${token}`); x.setRequestHeader("Content-Type", "application/json");
+    x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? (onProgress && onProgress(1), resolve()) : reject(new Error("GitHub " + x.status)));
+    x.onerror = () => reject(new Error("sin conexión"));
+    x.send(JSON.stringify({ message: "Subir " + file.name, content, branch: CONFIG.branch }));
+  }));
 }
+const upProg = (r) => { $("bar").max = 1; $("bar").value = r; $("saveBtn").textContent = "Subiendo… " + Math.round(r * 100) + "%"; };
 async function removeFile(path) {
   try {
     const f = await gh(path);
@@ -248,20 +246,21 @@ $("chips").addEventListener("click", (e) => {
 
 /* ---------- Modo administrador (token de GitHub) ---------- */
 function setAdmin(on) {
-  isAdmin = on; touchIdle();
+  isAdmin = on; touchIdle(true);
   $("adminPanel").hidden = !on;
   $("adminBtn").textContent = on ? "Salir del modo administrador" : "Modo administrador";
   if (!on) resetForm();
   render();
 }
 // Comprueba que el token realmente puede escribir en tu repositorio
-let tokenWhy = "";
+let tokenWhy = "", repoKB = 0;
 async function verifyToken() {
   try {
     const r = await fetch(`https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}`, { headers: { Authorization: `Bearer ${token}` } });
     if (r.status === 401) { tokenWhy = "Token incorrecto o vencido. Crea uno nuevo en GitHub."; return false; }
     if (!r.ok) { tokenWhy = "Este token no tiene acceso al repositorio " + CONFIG.repo + ". Al crearlo elige ese repositorio."; return false; }
-    if ((await r.json()).permissions?.push !== true) { tokenWhy = "El token no puede escribir. Activa Contents: Read and write."; return false; }
+    const info = await r.json(); repoKB = +info.size || 0;
+    if (info.permissions?.push !== true) { tokenWhy = "El token no puede escribir. Activa Contents: Read and write."; return false; }
     return true;
   } catch { tokenWhy = "No hay conexión con GitHub. Revisa tu internet."; return false; }
 }
@@ -380,14 +379,14 @@ $("docForm").addEventListener("submit", async (e) => {
       let up = picked, lock = null;
       if (lockOn) { $("saveBtn").textContent = "Cifrando…"; const enc = await encryptFile(picked, lu, lp); up = enc.file; lock = enc.lock; $("saveBtn").textContent = "Subiendo…"; }
       const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}${lock ? ".enc" : ""}`;
-      await putFile(path, up);
+      await putFile(path, up, upProg);
       Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock });
     } else if (editing && !editing.lock && lockOn) {          // proteger un archivo ya publicado: se baja, se cifra aquí y se sube de nuevo
       $("saveBtn").textContent = "Protegiendo…";
       const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
       const enc = await encryptFile(new File([await res.arrayBuffer()], editing.fileName), lu, lp);
       const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
-      await putFile(path, enc.file); Object.assign(patch, { path, lock: enc.lock });
+      await putFile(path, enc.file, upProg); Object.assign(patch, { path, lock: enc.lock });
     }
     if (editing) {
       await mutate((l) => l.map((d) => d.id === editing.id ? { ...d, ...patch } : d), "Actualizar " + title);
@@ -695,12 +694,14 @@ function askNotif() {
 /* =====================================================================
    SEGURIDAD DE LA SESIÓN: cierre automático tras 30 minutos sin actividad
    ===================================================================== */
-const IDLE_MS = 30 * 60 * 1000;
-function touchIdle() {
-  clearTimeout(idleT); if (!isAdmin) return;
-  idleT = setTimeout(() => { token = ""; try { sessionStorage.removeItem("gh_token"); } catch {} setAdmin(false); toast("Sesión cerrada por inactividad"); }, IDLE_MS);
+const IDLE_MS = 15 * 60 * 1000; let lastAct = Date.now();
+function logoutIdle() { token = ""; try { sessionStorage.removeItem("gh_token"); } catch {} setAdmin(false); toast("Sesión cerrada por inactividad"); }
+function touchIdle(force) {                                // reinicia el temporizador (como mucho cada 3 s para no gastar batería)
+  const now = Date.now(); if (!force && now - lastAct < 3000) return; lastAct = now;
+  clearTimeout(idleT); if (!isAdmin) return; idleT = setTimeout(logoutIdle, IDLE_MS);
 }
-["pointerdown", "keydown"].forEach((ev) => addEventListener(ev, touchIdle, { passive: true }));
+["pointerdown", "pointermove", "keydown", "scroll", "touchstart"].forEach((ev) => addEventListener(ev, () => touchIdle(), { passive: true, capture: true }));
+document.addEventListener("visibilitychange", () => { if (!document.hidden && isAdmin && Date.now() - lastAct > IDLE_MS) logoutIdle(); });   // si dejaste la pestaña en segundo plano
 
 /* =====================================================================
    RELOJ DE PROGRAMACIÓN (cada 30 s)
@@ -784,52 +785,6 @@ const vmsg = (t) => { const p = document.createElement("p"); p.className = "vmsg
 function closeView() { const dlg = $("viewDlg"); if (dlg.open) dlg.close(); $("viewBody").replaceChildren(); if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = ""; } }
 $("viewX").addEventListener("click", closeView); $("viewDlg").addEventListener("close", closeView);
 
-async function zipRead(buf, want, maxBytes = 8e6) {       // lector mínimo de .zip (los .docx/.xlsx/.pptx son zips)
-  const v = new DataView(buf), u8 = new Uint8Array(buf); let eocd = -1;
-  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error("zip");
-  const n = Math.min(v.getUint16(eocd + 10, true), 4000); let p = v.getUint32(eocd + 16, true); const out = {};
-  for (let k = 0; k < n; k++) {
-    if (v.getUint32(p, true) !== 0x02014b50) break;
-    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
-    const nl = v.getUint16(p + 28, true), el = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
-    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + el + cl;
-    if (!want(name) || usize > maxBytes) continue;
-    const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u8.subarray(start, start + csize);
-    out[name] = new TextDecoder().decode(method === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer()));
-  }
-  return out;
-}
-const xmlDoc = (s) => new DOMParser().parseFromString(s, "application/xml");
-const paras = (doc, p, t) => [...doc.getElementsByTagNameNS("*", p)].map((el) => [...el.getElementsByTagNameNS("*", t)].map((x) => x.textContent).join("")).filter((s) => s.trim());
-const colIdx = (ref) => { let n = 0; for (const ch of ref.replace(/\d/g, "")) n = n * 26 + ch.charCodeAt(0) - 64; return Math.max(0, n - 1); };
-async function officePreview(ext, buf) {
-  const box = document.createElement("div"); box.className = "vdoc";
-  const add = (tag, text) => { const el = document.createElement(tag); el.textContent = text; box.append(el); };
-  if (ext === "docx") {
-    const z = await zipRead(buf, (n) => n === "word/document.xml");
-    paras(xmlDoc(z["word/document.xml"] || "<x/>"), "p", "t").slice(0, 500).forEach((t) => add("p", t));
-  } else if (ext === "pptx") {
-    const z = await zipRead(buf, (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
-    Object.keys(z).sort((a, b) => a.match(/slide(\d+)/)[1] - b.match(/slide(\d+)/)[1]).slice(0, 60).forEach((name) => {
-      add("h4", "Diapositiva " + name.match(/slide(\d+)/)[1]); paras(xmlDoc(z[name]), "p", "t").forEach((t) => add("p", t));
-    });
-  } else {
-    const z = await zipRead(buf, (n) => n === "xl/sharedStrings.xml" || n === "xl/worksheets/sheet1.xml");
-    const ss = [...xmlDoc(z["xl/sharedStrings.xml"] || "<x/>").getElementsByTagNameNS("*", "si")].map((si) => [...si.getElementsByTagNameNS("*", "t")].map((x) => x.textContent).join(""));
-    const rows = [...xmlDoc(z["xl/worksheets/sheet1.xml"] || "<x/>").getElementsByTagNameNS("*", "row")].slice(0, 40), table = document.createElement("table");
-    for (const r of rows) {
-      const cells = [];
-      for (const c of r.getElementsByTagNameNS("*", "c")) {
-        const v = c.getElementsByTagNameNS("*", "v")[0], is = c.getElementsByTagNameNS("*", "t")[0];
-        cells[colIdx(c.getAttribute("r") || "A1")] = c.getAttribute("t") === "s" && v ? (ss[+v.textContent] ?? "") : v ? v.textContent : is ? is.textContent : "";
-      }
-      const tr = table.insertRow(); for (let i = 0; i < Math.min(Math.max(cells.length, 1), 12); i++) tr.insertCell().textContent = cells[i] ?? "";
-    }
-    if (rows.length) { const w = document.createElement("div"); w.className = "vscroll"; w.append(table); box.append(w); add("p", "Se muestran las primeras filas de la primera hoja."); }
-  }
-  return box.childNodes.length ? box : vmsg("Este documento no tiene texto para mostrar.");
-}
 async function openPreview(d) {
   let key = null; if (d.lock) { key = await askUnlock(d); if (!key) return; }
   const dlg = $("viewDlg"), body = $("viewBody"); closeView(); $("viewTitle").textContent = d.title; body.append(vmsg("Cargando vista previa…")); dlg.showModal();
@@ -842,7 +797,7 @@ async function openPreview(d) {
       node = document.createElement(d.ext === "mp3" ? "audio" : d.ext === "mp4" ? "video" : "img");
       if (node.tagName === "IMG") node.alt = d.title; else { node.controls = true; node.preload = "metadata"; if (node.tagName === "VIDEO") node.playsInline = true; }
       node.src = viewUrl;
-    } else if (["docx", "xlsx", "pptx"].includes(d.ext)) node = await officePreview(d.ext, buf);
+    } else if (["docx", "xlsx", "pptx"].includes(d.ext)) node = (await officePreview(d.ext, buf)) || vmsg("Este documento no tiene texto para mostrar.");
     else node = vmsg("Los formatos antiguos (.doc, .xls, .ppt) no tienen vista previa. Puedes descargarlo.");
     body.replaceChildren(node); track("/vista/" + d.id, d.title, true);
   } catch { body.replaceChildren(vmsg("No se pudo cargar la vista previa.")); }
@@ -894,7 +849,7 @@ function barRows(rows, total, cls) {                      // una fila = texto ar
   const W = 360, H = 40, svg = sv("svg", { viewBox: `0 0 ${W} ${rows.length * H}`, role: "img", "aria-label": "Gráfico de barras" });
   rows.forEach((r, i) => {
     const y = i * H, pct = total ? r.size / total * 100 : 0;
-    svg.append(sv("text", { x: 0, y: y + 13, class: "sv-t" }, `${r.l} · ${r.n} archivo${r.n === 1 ? "" : "s"}`));
+    svg.append(sv("text", { x: 0, y: y + 13, class: "sv-t" }, r.n == null ? r.l : `${r.l} · ${r.n} archivo${r.n === 1 ? "" : "s"}`));
     svg.append(sv("text", { x: W, y: y + 13, class: "sv-m", "text-anchor": "end" }, `${pct < 1 && pct > 0 ? "<1" : Math.round(pct)}% · ${fmtSize(r.size)}`));
     svg.append(sv("rect", { x: 0, y: y + 20, width: W, height: 10, rx: 5, class: "bar-track" }));
     if (pct > 0) svg.append(sv("rect", { x: 0, y: y + 20, width: Math.max(8, W * pct / 100), height: 10, rx: 5, class: "bar-fill " + (r.cls || "bar-" + r.k) }));
@@ -917,7 +872,9 @@ function openStats() {
   body.append(space);
 
   const cap = el("div", "schart"); cap.append(el("h3", "", "Uso del espacio recomendado (1 GB)"));
-  cap.append(barRows([{ l: "Archivos publicados", n: docs.length, size: total, cls: "bar-gb" }], 1073741824), el("p", "", "No incluye el historial de Git: los archivos que borras o reemplazas siguen ocupando espacio ahí."));
+  const capRows = [{ l: "Archivos publicados", n: docs.length, size: total, cls: "bar-gb" }];
+  if (repoKB) capRows.push({ l: "Repositorio real (con historial)", n: null, size: repoKB * 1024, cls: "bar-gb" });
+  cap.append(barRows(capRows, 1073741824), el("p", "", !repoKB ? "No incluye el historial de Git. Entra como administrador para ver el tamaño real." : repoKB * 1024 > 7e8 ? "El repositorio ya pasa del 70% del tamaño recomendado: conviene compactar el historial (mira SEGURIDAD.md)." : "El tamaño real incluye el historial: lo que borras o reemplazas sigue ocupando espacio hasta que se compacta."));
   body.append(cap);
 
   const vis = el("div", "schart"); vis.append(el("h3", "", "Visitas y dispositivos"));

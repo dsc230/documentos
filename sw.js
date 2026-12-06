@@ -1,7 +1,7 @@
 /* Service worker: (1) notificaciones reales de Android y (2) caché para abrir rápido, incluso sin internet.
    Al cambiar la versión de la página (?v=NN en index.html) cambia VER aquí también. */
-const VER = "21", CACHE = "biblioteca-v" + VER;
-const CORE = ["./", "index.html", "styles.css?v=" + VER, "app.js?v=" + VER, "boot.js?v=" + VER, "icon-192.png", "favicon.png", "manifest.webmanifest"];
+const VER = "22", CACHE = "biblioteca-v" + VER;
+const CORE = ["./", "index.html", "styles.css?v=" + VER, "app.js?v=" + VER, "boot.js?v=" + VER, "crypto.js?v=" + VER, "office.js?v=" + VER, "icon-192.png", "favicon.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => c.add(new Request(u, { cache: "reload" })).catch(() => {})))).then(() => self.skipWaiting()));
