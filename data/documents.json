@@ -1,17 +1,31 @@
 [
  {
-  "id": "67a4f6af-0131-4055-aa8a-d04501b79766",
-  "title": "Imagen.japon",
-  "description": "Temática de de Japón chida",
-  "updatedAt": "2026-12-08T00:43:38.898Z",
+  "id": "6647b90e-99cf-43f5-939b-ae50da12c47f",
+  "title": "Juego",
+  "description": "Es mi propio videojuego tú crees que sea mío",
+  "updatedAt": "2026-12-08T01:10:18.931Z",
   "publishAt": null,
-  "expiresAt": "2026-12-15T00:43:38.898Z",
-  "path": "files/1796690618898_file_00000000bac481f59858669386609250.png",
-  "fileName": "file_00000000bac481f59858669386609250.png",
-  "size": 3036130,
+  "expiresAt": null,
+  "path": "files/1796692218931_Neon_Duelist_Cyber_Sakura-v3.pptx",
+  "fileName": "Neon_Duelist_Cyber_Sakura-v3.pptx",
+  "size": 2432895,
+  "ext": "pptx",
+  "type": "ppt",
+  "lock": null
+ },
+ {
+  "id": "67a4f6af-0131-4055-aa8a-d04501b79766",
   "ext": "png",
   "type": "img",
-  "lock": null
+  "path": "files/1796690618898_file_00000000bac481f59858669386609250.png",
+  "title": "Imagen.japon",
+  "description": "Temática de de Japón chida",
+  "fileName": "file_00000000bac481f59858669386609250.png",
+  "lock": null,
+  "size": 3036130,
+  "updatedAt": "2026-12-08T00:43:38.898Z",
+  "publishAt": null,
+  "expiresAt": "2026-12-15T00:43:38.898Z"
  },
  {
   "id": "cf937eb5-ec98-40df-baba-6027ef02b49c",
