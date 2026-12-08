@@ -1,21 +1,5 @@
 [
  {
-  "id": "a8aea13e-2c66-4d48-a46d-dd68ff35a3bf",
-  "title": "IMG_10b4e9c8-3e32-455c-9082-47eb8abdb491",
-  "description": "",
-  "updatedAt": "2026-12-08T13:24:51.282Z",
-  "publishAt": null,
-  "expiresAt": null,
-  "category": "",
-  "featured": false,
-  "path": "files/1796736291282_IMG_10b4e9c8-3e32-455c-9082-47eb8abdb491.jpg",
-  "fileName": "IMG_10b4e9c8-3e32-455c-9082-47eb8abdb491.jpg",
-  "size": 26390,
-  "ext": "jpg",
-  "type": "img",
-  "lock": null
- },
- {
   "id": "01d70536-7e85-418f-b4c0-3c7c0ea1212a",
   "ext": "jpg",
   "type": "img",
