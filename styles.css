@@ -535,3 +535,22 @@ dialog.viewer{width:min(94vw,720px)}
 #splash.fail .bar,#splash.fail .orb{display:none}
 #splash.fail p{max-width:22rem;text-align:center;line-height:1.5}
 #splash.fail p::after{display:none}
+
+/* ============ CATEGORÍAS, DESTACADOS Y CONTACTO ============ */
+.chips[hidden]{display:none}
+#catChips .chip{font-size:.88rem;padding:.5rem .95rem;border-style:dashed}
+#catChips .chip.on{border-style:solid}
+.meta .cat{color:#9FB4D6}
+.meta .sch.star{color:#FFD166;border-color:rgba(255,209,102,.45);background:rgba(255,209,102,.1)}
+.contact{margin:2.2rem 0 0}.contact[hidden]{display:none}
+.cwrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1.2rem;padding:1.4rem 1.5rem;border-radius:22px;
+  background:linear-gradient(135deg,rgba(91,147,255,.14),rgba(255,138,92,.1));border:1px solid var(--line)}
+.cwrap h2{font-size:1.05rem;margin:0 0 .4rem}.cwrap p{margin:0;color:var(--muted);max-width:46ch;line-height:1.5}
+.cbtns{display:flex;flex-wrap:wrap;gap:.6rem}.cbtns .btn{display:inline-flex;text-decoration:none}.cbtns .btn[hidden]{display:none}
+@media(max-width:700px){.cbtns{width:100%}.cbtns .btn{flex:1 1 100%;justify-content:center}}
+
+/* ============ BOTONES FLOTANTES MÁS DISCRETOS ============ */
+.gamefab{height:44px;padding:0 1rem 0 2.7rem;font-size:.9rem;font-weight:600;background-size:20px;background-position:.8rem center;animation:none;box-shadow:none;opacity:.9}
+.gamefab:hover{opacity:1}
+.sfx{width:44px;height:44px;background-size:22px;box-shadow:none;opacity:.9}
+@media(max-width:700px){.gamefab{width:44px;padding:0;font-size:0;background-position:center}}

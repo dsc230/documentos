@@ -70,3 +70,9 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - **Sesión de administrador:** se cierra tras **15 minutos** sin mover, tocar, escribir ni desplazar (se revisa también al volver de segundo plano).
 - **Caché del Service Worker:** la lista (`data/`) y los archivos (`files/`) nunca se guardan en esa caché; solo código, estilos e íconos. La última lista se guarda aparte en el dispositivo y solo se usa sin internet.
 - **Historial de Git:** un archivo borrado sigue en el historial. En Estadísticas ves el **tamaño real** del repositorio (con historial) y un aviso al pasar del 70% de 1 GB. `compactar-historial.yml` (solo manual, experimental) deja un único commit; borra TODO el historial anterior y no se puede deshacer. GitHub puede rechazar el envío por tocar archivos de `.github/workflows`; en ese caso no cambia nada.
+
+## Mejoras de imagen profesional
+- **config.js:** aquí van tu usuario, repositorio, código de GoatCounter y datos de contacto. Al actualizar `app.js` ya no pierdes esos datos.
+- **Vista previa al compartir:** etiquetas `og:` y la imagen `og.jpg` (1200×630). Es la misma tarjeta para todo el sitio (una web estática no puede cambiarla por archivo). WhatsApp guarda mucho tiempo la vista previa vieja: si la cambias y no se actualiza, pega el enlace en developers.facebook.com/tools/debug y pulsa "Volver a extraer".
+- **Contacto:** solo se muestra si llenas `about`, `whatsapp` o `email` en `config.js`; el número y el correo se validan antes de usarse en los enlaces.
+- **Sonidos:** empiezan apagados; el visitante los activa con el botón de la esquina.

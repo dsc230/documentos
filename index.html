@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script src="boot.js?v=22"></script>
+  <script src="boot.js?v=23"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
@@ -16,7 +16,23 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#0b0f19">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <meta name="description" content="Plantillas y archivos listos para descargar: Word, Excel, PowerPoint, imágenes, audio y video.">
+  <link rel="canonical" href="https://dsc230.github.io/documentos/">
+  <!-- Vista previa al compartir en WhatsApp, Facebook, etc. Si cambias de dominio, cambia estas direcciones. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Documentos para descargar">
+  <meta property="og:title" content="Documentos para descargar">
+  <meta property="og:description" content="Plantillas de Word, Excel y PowerPoint, además de imágenes, audio y video.">
+  <meta property="og:url" content="https://dsc230.github.io/documentos/">
+  <meta property="og:image" content="https://dsc230.github.io/documentos/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Documentos para descargar: Word, Excel, PowerPoint, imágenes, audio y video">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Documentos para descargar">
+  <meta name="twitter:description" content="Plantillas de Word, Excel y PowerPoint, además de imágenes, audio y video.">
+  <meta name="twitter:image" content="https://dsc230.github.io/documentos/og.jpg">
+  <link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="icon-192.png" alt="" width="112" height="112" fetchpriority="high"></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
@@ -57,6 +73,7 @@
         <button class="chip" data-f="img" type="button">Imágenes</button>
         <button class="chip" data-f="video" type="button">Video</button>
       </div>
+      <div class="chips" id="catChips" aria-label="Filtrar por categoría" hidden></div>
     </section>
 
     <!-- LISTA (se llena desde app.js) -->
@@ -64,6 +81,13 @@
       <label class="sort">Ordenar<select id="sortSel" aria-label="Ordenar documentos"><option value="new">Más recientes</option><option value="az">Alfabético (A–Z)</option><option value="big">Más pesados</option><option value="soon">Vencen pronto</option></select></label></div>
     <section id="grid" class="grid"></section>
     <p id="empty" class="empty" hidden></p>
+  
+    <section id="contact" class="contact" hidden>
+      <div class="cwrap">
+        <div><h2>Contacto</h2><p id="ctAbout"></p></div>
+        <div class="cbtns"><a id="ctWa" class="btn primary" href="#" target="_blank" rel="noopener noreferrer" hidden>Pedir un documento</a><a id="ctMail" class="btn ghost" href="#" hidden>Escribir por correo</a></div>
+      </div>
+    </section>
   </main>
 
   <footer class="foot">
@@ -121,7 +145,9 @@
           <span>Word, Excel, PowerPoint, imágenes (.jpg .png), audio (.mp3) o video (.mp4) · máx. 30 MB</span>
           <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png,.mp3,.mp4" hidden>
         </label></div>
-      <div class="pane" data-pane="1"><label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label><label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label></div>
+      <div class="pane" data-pane="1"><label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label><label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label>
+        <label>Categoría (opcional)<input id="catIn" type="text" maxlength="24" list="catList" placeholder="Ej. Finanzas, Escuela, Trabajo" autocomplete="off"></label><datalist id="catList"></datalist>
+        <label class="chk"><input type="checkbox" id="featIn"><span>Destacar este archivo ★ (aparece primero)</span></label></div>
       <div class="pane" data-pane="2"><fieldset class="sched">
             <legend>Programación</legend>
             <label>Visible desde
@@ -166,6 +192,6 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=22"></script>
+  <script type="module" src="app.js?v=23"></script>
 </body>
 </html>

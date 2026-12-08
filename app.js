@@ -1,23 +1,13 @@
-import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=22";
-import { officePreview } from "./office.js?v=22";
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=23";
+import { CONFIG } from "./config.js?v=23";
+import { officePreview } from "./office.js?v=23";
 /* =====================================================================
    BIBLIOTECA DE DOCUMENTOS — Vanilla JS, SIN Firebase
    Los archivos se guardan en tu repositorio público de GitHub
    (carpeta files/) y la lista en data/documents.json.
    ===================================================================== */
 
-/* ╔══════════════════════════════════════════════════════════════════╗
-   ║  👇👇👇  CAMBIA ESTOS 3 DATOS (tu usuario y tu repositorio)  👇👇👇 ║
-   ╚══════════════════════════════════════════════════════════════════╝ */
-const CONFIG = {
-  owner:  "dsc230",
-  repo:   "documentos",
-  branch: "main",
-  stats:  "ofidocsx1"     // (opcional) tu código de GoatCounter para contar visitas anónimas; pasos en el panel Estadísticas
-};
-/* ╔══════════════════════════════════════════════════════════════════╗
-   ║  👆👆👆                      FIN                      👆👆👆       ║
-   ╚══════════════════════════════════════════════════════════════════╝ */
+/* Tus datos (usuario, repositorio, contacto, estadísticas) están en config.js: edita ese archivo, no este. */
 
 const MANIFEST = "data/documents.json";
 const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
@@ -37,7 +27,7 @@ function safeDoc(d) {
   if (!/^[\w-]{1,64}$/.test(id) || !OKEXT.includes(e) || !/^files\/[\w.\-]{1,200}$/.test(path) || path.includes("..")) return null;
   const when = new Date(d.updatedAt);
   return { id, ext: e, type: TYPES[e].key, path, title: cleanText(d.title, 90), description: cleanText(d.description, 300),
-    fileName: cleanText(d.fileName ?? path.split("/").pop(), 120).replace(/[\/\\]/g, "_"), lock: validLock(d.lock), size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
+    fileName: cleanText(d.fileName ?? path.split("/").pop(), 120).replace(/[\/\\]/g, "_"), lock: validLock(d.lock), category: cleanText(d.category ?? "", 24), featured: d.featured === true, size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
 }
 const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/`;
 const RAW = `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/`;
@@ -98,7 +88,7 @@ try { localStorage.removeItem("gh_token"); localStorage.removeItem("vault_v1"); 
 let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}
 const hadSession = !!token;                  // si ya había sesión de administrador al abrir, esa visita no se cuenta   // tu "llave": solo dura mientras la pestaña esté abierta
 var idleT;
-let isAdmin = false, lastSig = "", sortBy = "new";
+let isAdmin = false, lastSig = "", sortBy = "new", catFilter = "";
 const SORTS = { new: (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt), az: (a, b) => a.title.localeCompare(b.title, "es", { sensitivity: "base" }),
   big: (a, b) => b.size - a.size, soon: (a, b) => (a.expiresAt ? Date.parse(a.expiresAt) : Infinity) - (b.expiresAt ? Date.parse(b.expiresAt) : Infinity) };
 
@@ -205,10 +195,17 @@ function shareRow(d) {                                    // Ver · Enlace · Wh
     <a class="mini wa" href="https://wa.me/?text=${encodeURIComponent(d.title + " — " + uw)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
     <a class="mini mail" href="mailto:?subject=${encodeURIComponent(d.title)}&amp;body=${encodeURIComponent("Te comparto este archivo: " + um)}">Correo</a></div>`;
 }
+function buildCats() {                                    // chips de categoría (solo aparecen si hay categorías)
+  const cats = [...new Set(docs.filter(visible).map((d) => d.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  if (catFilter && !cats.includes(catFilter)) catFilter = "";
+  const box = $("catChips"); box.hidden = !cats.length; box.replaceChildren();
+  for (const c of ["", ...cats]) { const b = document.createElement("button"); b.type = "button"; b.className = "chip" + (c === catFilter ? " on" : ""); b.dataset.c = c; b.textContent = c || "Todas las categorías"; box.append(b); }
+}
 function render() {
-  const list = docs.filter((d) => visible(d) && (filter === "all" || d.type === filter) &&
-    norm(`${d.title} ${d.description} ${d.fileName} ${d.ext}`).includes(term));
-  list.sort(SORTS[sortBy]);
+  buildCats();
+  const list = docs.filter((d) => visible(d) && (filter === "all" || d.type === filter) && (!catFilter || d.category === catFilter) &&
+    norm(`${d.title} ${d.description} ${d.fileName} ${d.ext} ${d.category}`).includes(term));
+  list.sort((a, b) => (b.featured - a.featured) || SORTS[sortBy](a, b));          // los destacados van primero
   $("count").textContent = list.length ? `${list.length} documento${list.length > 1 ? "s" : ""}` : "";
   $("empty").hidden = list.length > 0;
   $("empty").textContent = !configured ? "Falta poner tu usuario y repositorio en app.js."
@@ -221,7 +218,7 @@ function render() {
       <div class="thumb">${sheetIcon(t)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
         <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
-        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
+        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.featured ? '<span class="sch star">★ Destacado</span>' : ""}${d.category ? `<span class="cat">${esc(d.category)}</span>` : ""}${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${shareRow(d)}
         ${isAdmin ? `<div class="adm">
@@ -352,7 +349,7 @@ $("cancelBtn").addEventListener("click", resetForm); $("pubX").addEventListener(
 $("pubDlg").addEventListener("cancel", (e) => { e.preventDefault(); resetForm(); });
 function showTab(n) { document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", +b.dataset.tab === n)); document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", +p.dataset.pane === n)); }
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(+b.dataset.tab)));
-const openPub = () => { if (!$("pubDlg").open) $("pubDlg").showModal(); }, closePub = () => { if ($("pubDlg").open) $("pubDlg").close(); };
+const openPub = () => { fillCats(); if (!$("pubDlg").open) $("pubDlg").showModal(); }, closePub = () => { if ($("pubDlg").open) $("pubDlg").close(); };
 $("lockOn").addEventListener("change", () => { $("lockBox").hidden = !$("lockOn").checked; });
 $("btnNew").addEventListener("click", () => { resetForm(); openPub(); });
 $("btnOut").addEventListener("click", () => $("adminBtn").click());
@@ -373,7 +370,8 @@ $("docForm").addEventListener("submit", async (e) => {
   $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
   try {
-    const patch = { title, description, updatedAt: new Date().toISOString(), publishAt: sc.pub ? sc.pub.toISOString() : null, expiresAt: sc.exp ? sc.exp.toISOString() : null };
+    const patch = { title, description, updatedAt: new Date().toISOString(), publishAt: sc.pub ? sc.pub.toISOString() : null, expiresAt: sc.exp ? sc.exp.toISOString() : null,
+      category: cleanText($("catIn").value.trim(), 24), featured: $("featIn").checked };
     if (picked) {                                   // archivo nuevo (publicar o reemplazar)
       const e2 = ext(picked.name);
       let up = picked, lock = null;
@@ -414,7 +412,7 @@ $("grid").addEventListener("click", async (e) => {
   if (!isAdmin) return;
   if (b.dataset.act === "edit") {
     resetForm(); editing = d;
-    $("title").value = d.title; $("desc").value = d.description; fillSched(d);
+    $("title").value = d.title; $("desc").value = d.description; fillSched(d); $("catIn").value = d.category || ""; $("featIn").checked = !!d.featured;
     $("dropText").textContent = "Toca para reemplazar el archivo (opcional)";
     $("formTitle").textContent = "Editar: " + d.title; $("saveBtn").textContent = "Guardar cambios";
     openPub();
@@ -559,8 +557,8 @@ $("grid").addEventListener("click", async (e) => {
    todo vive en estos 3 archivos, listo para GitHub Pages.
    ===================================================================== */
 const SFX = (() => {
-  let ctx, on = true;
-  try { on = localStorage.getItem("sfx") !== "off"; } catch {}
+  let ctx, on = false;                                  // los sonidos empiezan APAGADOS; el visitante los activa con el botón
+  try { on = localStorage.getItem("sfx") === "on"; } catch {}
   const ac = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
   function tone(f, t0, dur, type = "sine", vol = .1, slide = 0) {      // una nota sintetizada
     const a = ac(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + t0;
@@ -647,7 +645,7 @@ paintSfx(); document.body.append(sfxBtn);
    MINIJUEGO "ATRAPA LOS ARCHIVOS" (juego.html) — botón abajo a la izquierda
    ===================================================================== */
 const gameBtn = document.createElement("button");
-gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
+gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.title = "Jugar: Atrapa los archivos"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
 const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay" referrerpolicy="no-referrer"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
 function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=4"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
@@ -891,3 +889,21 @@ function openStats() {
   $("statsDlg").showModal();
 }
 $("statsX").addEventListener("click", () => $("statsDlg").close());
+
+/* =====================================================================
+   CATEGORÍAS (lista de sugerencias al publicar) y CONTACTO
+   ===================================================================== */
+function fillCats() {
+  $("catList").replaceChildren(...[...new Set(docs.map((d) => d.category).filter(Boolean))].sort().map((c) => { const o = document.createElement("option"); o.value = c; return o; }));
+}
+$("catChips").addEventListener("click", (e) => { const b = e.target.closest(".chip"); if (!b) return; catFilter = b.dataset.c; enter = true; render(); });
+{
+  const wa = /^\d{8,15}$/.test(CONFIG.whatsapp || "") ? CONFIG.whatsapp : "";
+  const mail = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(CONFIG.email || "") ? CONFIG.email : "";
+  const about = cleanText(CONFIG.about || "", 240);
+  if (wa || mail || about) {                              // la sección solo aparece si llenaste algo en config.js
+    $("contact").hidden = false; $("ctAbout").textContent = about || "¿No encuentras lo que buscas? Escríbeme.";
+    if (wa) { const a = $("ctWa"); a.hidden = false; a.href = `https://wa.me/${wa}?text=${encodeURIComponent("Hola, me gustaría pedir un documento: ")}`; a.addEventListener("click", () => track("/contacto/whatsapp", "Contacto por WhatsApp", true)); }
+    if (mail) { const a = $("ctMail"); a.hidden = false; a.href = `mailto:${mail}?subject=${encodeURIComponent("Pedido de documento")}`; a.addEventListener("click", () => track("/contacto/correo", "Contacto por correo", true)); }
+  }
+}
