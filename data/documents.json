@@ -1,21 +1,5 @@
 [
  {
-  "id": "e9461901-3f8f-4397-b4fe-22ad0d86b1a9",
-  "ext": "jpg",
-  "type": "img",
-  "path": "files/1796735729754_IMG_7566139d-5a11-44da-b422-e80117fe9bdf.jpg",
-  "title": "Memes",
-  "description": "",
-  "fileName": "IMG_7566139d-5a11-44da-b422-e80117fe9bdf.jpg",
-  "lock": null,
-  "category": "",
-  "featured": false,
-  "size": 34447,
-  "updatedAt": "2026-12-08T13:15:29.754Z",
-  "publishAt": null,
-  "expiresAt": "2026-12-15T13:15:29.754Z"
- },
- {
   "id": "6647b90e-99cf-43f5-939b-ae50da12c47f",
   "ext": "pptx",
   "type": "ppt",
