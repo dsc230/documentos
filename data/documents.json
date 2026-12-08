@@ -1,21 +1,5 @@
 [
  {
-  "id": "6647b90e-99cf-43f5-939b-ae50da12c47f",
-  "ext": "pptx",
-  "type": "ppt",
-  "path": "files/1796692218931_Neon_Duelist_Cyber_Sakura-v3.pptx",
-  "title": "Juego",
-  "description": "Es mi propio videojuego tú crees que sea mío",
-  "fileName": "Neon_Duelist_Cyber_Sakura-v3.pptx",
-  "lock": null,
-  "category": "",
-  "featured": false,
-  "size": 2432895,
-  "updatedAt": "2026-12-08T01:10:18.931Z",
-  "publishAt": null,
-  "expiresAt": null
- },
- {
   "id": "67a4f6af-0131-4055-aa8a-d04501b79766",
   "ext": "png",
   "type": "img",
