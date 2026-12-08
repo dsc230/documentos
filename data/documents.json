@@ -16,22 +16,6 @@
   "expiresAt": null
  },
  {
-  "id": "58feedcd-df00-4ba9-963c-04308ae35c7e",
-  "ext": "jpg",
-  "type": "img",
-  "path": "files/1796736219081_IMG_1caa0ea9-08c9-4d2a-8fef-1dca40640de0.jpg",
-  "title": "IMG_Dora_m",
-  "description": "",
-  "fileName": "IMG_1caa0ea9-08c9-4d2a-8fef-1dca40640de0.jpg",
-  "lock": null,
-  "category": "",
-  "featured": false,
-  "size": 40087,
-  "updatedAt": "2026-12-08T13:23:39.081Z",
-  "publishAt": null,
-  "expiresAt": null
- },
- {
   "id": "ed4c9b2e-c325-498e-a16b-3216d69c0d41",
   "ext": "jpg",
   "type": "img",
