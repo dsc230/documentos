@@ -14,27 +14,5 @@
   "updatedAt": "2026-12-03T00:28:07.001Z",
   "publishAt": null,
   "expiresAt": null
- },
- {
-  "id": "d85ecf41-4310-469d-a3ba-b60d24f058cc",
-  "ext": "pptx",
-  "type": "ppt",
-  "path": "files/1796757174276_Tabla_Sebas.pptx.enc",
-  "title": "Tabla_Sebas",
-  "description": "Tabla periódica.",
-  "fileName": "Tabla_Sebas.pptx",
-  "lock": {
-   "s": "h5imDYKoO5/Lx1Yrjdk8Dg==",
-   "i": "drITWMq9AiNZI2Md",
-   "n": 250000,
-   "c": "Y0nqe53mfElePIRkFIHc2qin",
-   "ci": "9y5ZZO8vwYcXJnyg"
-  },
-  "category": "",
-  "featured": true,
-  "size": 288063,
-  "updatedAt": "2026-12-09T15:57:09.340Z",
-  "publishAt": null,
-  "expiresAt": null
  }
 ]
