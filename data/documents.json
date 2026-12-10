@@ -1,5 +1,21 @@
 [
  {
+  "id": "4f1bba4a-de81-469e-b70c-756096fe803b",
+  "title": "Tabla_Periodica_Robotica_118_Elementos",
+  "description": "",
+  "updatedAt": "2026-12-10T16:57:28.230Z",
+  "publishAt": null,
+  "expiresAt": null,
+  "category": "",
+  "featured": false,
+  "path": "files/1796921848230_Tabla_Periodica_Robotica_118_Elementos.pptx",
+  "fileName": "Tabla_Periodica_Robotica_118_Elementos.pptx",
+  "size": 515334,
+  "ext": "pptx",
+  "type": "ppt",
+  "lock": null
+ },
+ {
   "id": "cf937eb5-ec98-40df-baba-6027ef02b49c",
   "ext": "pptx",
   "type": "ppt",
