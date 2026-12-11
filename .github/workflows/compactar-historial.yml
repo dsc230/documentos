@@ -1,0 +1,32 @@
+# EXPERIMENTAL · SOLO MANUAL. Deja el repositorio con UN solo commit (el contenido actual) para que los archivos
+# borrados dejen de ocupar espacio en el historial. NO se puede deshacer: el historial anterior se pierde.
+# Va en:  .github/workflows/compactar-historial.yml   ·   Se ejecuta desde la pestaña Actions → "Compactar historial" → Run workflow.
+# Si GitHub rechaza el envío (a veces bloquea cambios a archivos de .github/workflows con el permiso integrado), no pasa nada: el
+# repositorio queda igual y el flujo solo muestra un error.
+name: Compactar historial
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: "Escribe COMPACTAR para confirmar (borra el historial anterior, no se puede deshacer)"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: limpieza          # mismo grupo que el robot de vencidos, para no chocar con él
+  cancel-in-progress: false
+jobs:
+  compactar:
+    if: ${{ github.event.inputs.confirmar == 'COMPACTAR' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dejar un solo commit con el contenido actual
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          RAMA="${GITHUB_REF_NAME}"
+          git checkout --orphan compacto
+          git add -A
+          git commit -q -m "Historial compactado"
+          git push --force origin "compacto:${RAMA}"
