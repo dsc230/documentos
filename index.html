@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script src="boot.js?v=23"></script>
+  <script src="boot.js?v=25"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
@@ -32,9 +32,10 @@
   <meta name="twitter:title" content="Documentos para descargar">
   <meta name="twitter:description" content="Plantillas de Word, Excel y PowerPoint, además de imágenes, audio y video.">
   <meta name="twitter:image" content="https://dsc230.github.io/documentos/og.jpg">
-  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
+  <div class="bgfx" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><canvas id="bg"></canvas></div>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="icon-192.png" alt="" width="112" height="112" fetchpriority="high"></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
 
 
@@ -160,11 +161,25 @@
             </label>
           </fieldset>
         <fieldset class="sched"><legend>Descarga protegida</legend>
-          <label class="chk"><input type="checkbox" id="lockOn"><span>Pedir usuario y contraseña para descargar</span></label>
+          <div id="lockedInfo" class="lockbox" hidden>
+            <p class="hint"><b>Este archivo está protegido.</b> <span id="lockedNote"></span></p>
+            <div id="savedBox" class="lockbox" hidden>
+              <label>Usuario guardado<input id="savedUser" type="text" readonly></label>
+              <label>Contraseña guardada<span class="pw"><input id="savedPass" type="password" readonly><button type="button" class="eye" data-eye="savedPass" aria-label="Mostrar contraseña"></button></span></label>
+              <button id="forgetBtn" class="btn ghost" type="button">Borrar de este teléfono</button>
+            </div>
+            <div id="oldBox" class="lockbox" hidden>
+              <label>Usuario actual<input id="oldUser" type="text" maxlength="40" autocomplete="off"></label>
+              <label>Contraseña actual<span class="pw"><input id="oldPass" type="password" maxlength="100" autocomplete="off"><button type="button" class="eye" data-eye="oldPass" aria-label="Mostrar contraseña"></button></span></label>
+            </div>
+          </div>
+          <label class="chk" id="lockOnRow"><input type="checkbox" id="lockOn"><span>Pedir usuario y contraseña para descargar</span></label>
           <div id="lockBox" class="lockbox" hidden>
             <label>Usuario<input id="lockUser" type="text" maxlength="40" autocomplete="off"></label>
             <label>Contraseña (mínimo 8)<span class="pw"><input id="lockPass" type="password" maxlength="100" autocomplete="new-password"><button type="button" class="eye" data-eye="lockPass" aria-label="Mostrar contraseña"></button></span></label>
-            <p class="hint">El archivo se cifra en tu teléfono antes de subirse. Si olvidas la contraseña no se puede recuperar.</p>
+            <label>Repite la contraseña<span class="pw"><input id="lockPass2" type="password" maxlength="100" autocomplete="new-password"><button type="button" class="eye" data-eye="lockPass2" aria-label="Mostrar contraseña"></button></span></label>
+            <label class="chk"><input type="checkbox" id="rememberOn" checked><span>Recordarla en este teléfono para poder verla después</span></label>
+            <p class="hint">El archivo se cifra en tu teléfono antes de subirse. Lo guardado en este teléfono no está cifrado: úsalo solo en tu propio dispositivo. Sin copia guardada, una contraseña olvidada no se puede recuperar.</p>
           </div>
         </fieldset>
       </div>
@@ -192,6 +207,6 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=25"></script>
 </body>
 </html>

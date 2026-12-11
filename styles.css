@@ -554,3 +554,64 @@ dialog.viewer{width:min(94vw,720px)}
 .gamefab:hover{opacity:1}
 .sfx{width:44px;height:44px;background-size:22px;box-shadow:none;opacity:.9}
 @media(max-width:700px){.gamefab{width:44px;padding:0;font-size:0;background-position:center}}
+
+/* ==========================================================================
+   TEMA v3 · AURORA — fondo animado, cristal con borde luminoso, degradados
+   ========================================================================== */
+:root{--surface:#0d1424;--bg:#080d18;--line:rgba(140,165,220,.18);--grad:linear-gradient(135deg,#5B93FF,#8B5CF6 55%,#FF8A5C)}
+html,body{background:#060a13}
+.bgfx{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(130% 80% at 50% -10%,#101e3f 0%,#070b15 62%)}
+.bgfx i{position:absolute;width:75vmax;height:75vmax;border-radius:50%;will-change:transform}
+.bgfx .a1{left:-28vmax;top:-30vmax;background:radial-gradient(circle,rgba(70,120,255,.5),transparent 65%);animation:drift1 30s ease-in-out infinite alternate}
+.bgfx .a2{right:-32vmax;top:6vh;background:radial-gradient(circle,rgba(150,90,255,.42),transparent 65%);animation:drift2 38s ease-in-out infinite alternate}
+.bgfx .a3{left:2vw;bottom:-42vmax;background:radial-gradient(circle,rgba(255,120,70,.3),transparent 65%);animation:drift3 44s ease-in-out infinite alternate}
+.bgfx .a4{right:-6vw;bottom:-38vmax;background:radial-gradient(circle,rgba(40,210,140,.24),transparent 65%);animation:drift1 52s ease-in-out infinite alternate-reverse}
+.bgfx::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(140,170,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(140,170,255,.055) 1px,transparent 1px);
+  background-size:46px 46px;-webkit-mask-image:radial-gradient(85% 65% at 50% 28%,#000 25%,transparent 88%);mask-image:radial-gradient(85% 65% at 50% 28%,#000 25%,transparent 88%)}
+#bg{position:absolute;inset:0;width:100%;height:100%}
+@keyframes drift1{to{transform:translate(9vmax,11vmax) scale(1.18)}}
+@keyframes drift2{to{transform:translate(-10vmax,8vmax) scale(.9)}}
+@keyframes drift3{to{transform:translate(7vmax,-9vmax) scale(1.12)}}
+
+/* Encabezado: sin banda sólida (se ve el fondo), título con degradado */
+.top{background:radial-gradient(420px circle at var(--mx,75%) var(--my,35%),rgba(110,150,255,.3),transparent 65%)}
+.top h1{background:linear-gradient(180deg,#fff 35%,#9db9ff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 24px rgba(70,120,255,.35))}
+.eyebrow{background:linear-gradient(90deg,rgba(91,147,255,.18),rgba(255,138,92,.12));border-color:rgba(160,190,255,.3)}
+.fi{width:clamp(46px,7vw,88px);height:clamp(46px,7vw,88px);font-size:clamp(1.4rem,3.2vw,2.6rem);border-radius:22%}
+.fi.w{right:6%;top:16%}.fi.x{right:18%;top:48%}.fi.p{right:3%;top:58%}
+@media(max-width:700px){.fi{width:44px;height:44px;font-size:1.4rem}.fi.w{right:5%;top:5rem}.fi.x{right:5%;top:7.9rem}.fi.p{right:5%;top:10.8rem}}
+
+/* Botones y chips con degradado */
+.btn.primary{background:var(--grad);color:#fff;border:0;box-shadow:0 10px 30px -10px #7B6CF6}
+.btn.primary:hover{opacity:1;filter:brightness(1.12)}
+.chip.on{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 8px 24px -8px #7B6CF6}
+.tools{border-color:rgba(160,190,255,.22);background:rgba(13,20,36,.6)}
+.adminbar{background:rgba(13,20,36,.7);border-color:rgba(160,190,255,.22)}
+
+/* Tarjetas: cristal + borde con degradado del color de su tipo */
+.card{border:1px solid transparent;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012)) padding-box,linear-gradient(var(--surface),var(--surface)) padding-box,
+    linear-gradient(140deg,color-mix(in srgb,var(--c) 75%,transparent),rgba(255,255,255,.07) 42%,color-mix(in srgb,var(--c) 40%,transparent)) border-box}
+.card::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--c),transparent);opacity:.8;z-index:3;pointer-events:none}
+.thumb{background-image:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--c) 28%,transparent),transparent 60%),linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:auto,22px 22px,22px 22px}
+
+/* Ventanas: cristal con borde luminoso y fondo de aurora detrás */
+dialog.sheet{border:1px solid transparent;
+  background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(135deg,rgba(91,147,255,.7),rgba(255,255,255,.08) 45%,rgba(255,138,92,.6)) border-box;box-shadow:0 30px 90px -20px rgba(80,90,220,.55)}
+dialog::backdrop{background:radial-gradient(60% 50% at 25% 15%,rgba(70,120,255,.38),transparent 70%),radial-gradient(60% 50% at 85% 85%,rgba(255,120,70,.28),transparent 70%),rgba(5,8,16,.84)}
+.notif{border-color:rgba(160,190,255,.35)}
+#splash{background:radial-gradient(70% 55% at 30% 20%,rgba(70,120,255,.32),transparent 70%),radial-gradient(70% 55% at 80% 85%,rgba(255,120,70,.22),transparent 70%),#060a13}
+
+/* Pie de página: botones más pequeños */
+.foot{padding-top:1rem}
+.fgrid{gap:.5rem}
+.foot details{padding:.55rem .85rem;border-radius:12px;background:rgba(13,20,36,.55)}
+.foot summary{font-size:.66rem;letter-spacing:.09em}
+.foot summary::after{font-size:1rem}
+.foot p,.foot ul{margin-top:.6rem;font-size:.82rem;line-height:1.5}
+.foot li{margin-bottom:.35rem}
+.fcopy{font-size:.74rem;margin-top:.9rem}
+@media(max-width:700px){
+  .fi.w{top:4.4rem}.fi.x{top:8rem}.fi.p{top:11.6rem}
+  @keyframes float{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-6px) rotate(calc(var(--r,0deg)*-1))}}
+}

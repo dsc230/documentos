@@ -98,7 +98,7 @@ function build() {
   SP.cloud = cloudSprite();
   SP.bg = mk(W, H, (x) => {                           // fondo con nebulosas suaves
     x.fillStyle = "#0b0f19"; x.fillRect(0, 0, W, H);
-    for (const [px, py, r, c] of [[.15, .12, .9, "61,139,255,.17"], [.9, .78, .85, "160,90,255,.13"], [.5, 1, .7, "53,224,255,.09"]]) {
+    for (const [px, py, r, c] of [[.12, .08, .95, "70,120,255,.24"], [.92, .2, .8, "150,90,255,.2"], [.85, .95, .9, "255,120,70,.2"], [.3, 1, .7, "40,210,140,.12"]]) {
       const g = x.createRadialGradient(W * px, H * py, 0, W * px, H * py, W * r); g.addColorStop(0, `rgba(${c})`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
     }
   });

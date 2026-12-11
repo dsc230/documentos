@@ -76,3 +76,12 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - **Vista previa al compartir:** etiquetas `og:` y la imagen `og.jpg` (1200×630). Es la misma tarjeta para todo el sitio (una web estática no puede cambiarla por archivo). WhatsApp guarda mucho tiempo la vista previa vieja: si la cambias y no se actualiza, pega el enlace en developers.facebook.com/tools/debug y pulsa "Volver a extraer".
 - **Contacto:** solo se muestra si llenas `about`, `whatsapp` o `email` en `config.js`; el número y el correo se validan antes de usarse en los enlaces.
 - **Sonidos:** empiezan apagados; el visitante los activa con el botón de la esquina.
+
+## Tema "Aurora"
+- Fondo animado (`fx.js`): estrellas e íconos de archivo suaves; ~30 cuadros por segundo, se pausa con la pestaña oculta y se detiene con "reducir movimiento". Es solo decoración: no carga nada de internet.
+
+## Ver y cambiar la contraseña de un archivo protegido
+- La contraseña de un archivo protegido **no está dentro del archivo cifrado**, así que nadie (ni tú, ni GitHub, ni yo) puede recuperarla de ahí.
+- Al protegerlo puedes marcar "Recordarla en este teléfono": usuario y contraseña se guardan **sin cifrar en el navegador de ese dispositivo** (nunca en GitHub) y solo se muestran en modo administrador. Úsalo solo en tu propio teléfono; "Borrar de este teléfono" las quita.
+- **Cambiar** la contraseña: con la guardada (o escribiendo la actual) se descifra y se vuelve a cifrar con la nueva sin volver a subir el original. Si no la recuerdas y no está guardada: vuelve a elegir el archivo original y ponle una nueva; sin el original no hay forma de recuperarlo.
+- Al proteger se pide repetir la contraseña (evita errores de dedo) y hay un ojito para verla mientras escribes.

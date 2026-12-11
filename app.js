@@ -1,6 +1,7 @@
-import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=23";
-import { CONFIG } from "./config.js?v=23";
-import { officePreview } from "./office.js?v=23";
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=25";
+import { CONFIG } from "./config.js?v=25";
+import { startBg } from "./fx.js?v=25";
+import { officePreview } from "./office.js?v=25";
 /* =====================================================================
    BIBLIOTECA DE DOCUMENTOS — Vanilla JS, SIN Firebase
    Los archivos se guardan en tu repositorio público de GitHub
@@ -223,6 +224,7 @@ function render() {
         ${shareRow(d)}
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${esc(d.id)}" type="button">Editar / reemplazar</button>
+          ${d.lock ? `<button class="btn ghost" data-act="pass" data-id="${esc(d.id)}" type="button">Contraseña</button>` : ""}
           <button class="btn ghost danger" data-act="del" data-id="${esc(d.id)}" type="button">Eliminar</button></div>` : ""}
       </div></article>`;
   }).join("");
@@ -343,7 +345,7 @@ function resetForm() {
   editing = null; picked = null; $("docForm").reset(); syncSched(); $("bar").hidden = true;
   $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo";
   $("formTitle").textContent = "Publicar un documento"; $("saveBtn").textContent = "Publicar";
-  $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("lockBox").hidden = true; hidePw(); showTab(0); closePub(); $("drop").classList.remove("picked");
+  $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("lockBox").hidden = true; setupLockUI(null); hidePw(); showTab(0); closePub(); $("drop").classList.remove("picked");
 }
 $("cancelBtn").addEventListener("click", resetForm); $("pubX").addEventListener("click", resetForm);
 $("pubDlg").addEventListener("cancel", (e) => { e.preventDefault(); resetForm(); });
@@ -363,10 +365,17 @@ $("docForm").addEventListener("submit", async (e) => {
   if (!editing && !picked) { showTab(0); return toast("Elige un archivo para publicar"); }
   if (!title) { showTab(1); return toast("Escribe un título"); }
   const sc = readSched(); if (sc.err) { showTab(2); return toast(sc.err); }
-  const lockOn = $("lockOn").checked, lu = $("lockUser").value.trim(), lp = $("lockPass").value;
+  const lockOn = $("lockOn").checked, lu = $("lockUser").value.trim(), lp = $("lockPass").value, lp2 = $("lockPass2").value;
   if (lockOn && !picked && !editing) { showTab(2); return toast("Elige primero el archivo que quieres proteger"); }
-  if (lockOn && !picked && editing && editing.lock) { showTab(2); return toast("Este archivo ya está protegido. Para cambiar usuario o contraseña, vuelve a elegir el archivo."); }
   if (lockOn && (lu.length < 3 || lp.length < 8)) { showTab(2); return toast("Usuario de mínimo 3 letras y contraseña de mínimo 8 caracteres"); }
+  if (lockOn && lp !== lp2) { showTab(2); return toast("Las dos contraseñas no coinciden"); }
+  if (picked && editing && editing.lock && !lockOn && !confirm("Este archivo está protegido. Si lo reemplazas sin marcar la protección, quedará público. ¿Continuar?")) return;
+  const reLock = !!(lockOn && !picked && editing && editing.lock); let oldKey = null;     // cambiar usuario/contraseña sin volver a subir el archivo
+  if (reLock) {
+    const sv = vaultGet(editing.id), ou = sv ? sv.u : $("oldUser").value.trim(), op = sv ? sv.p : $("oldPass").value;
+    try { oldKey = await deriveKey(ou, op, unb64(editing.lock.s), editing.lock.n); await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(editing.lock.ci) }, oldKey, unb64(editing.lock.c)); }
+    catch { showTab(2); $("oldBox").hidden = false; return toast(sv ? "La contraseña guardada ya no coincide. Escribe la actual o vuelve a elegir el archivo." : "El usuario o la contraseña actual no coinciden"); }
+  }
   $("saveBtn").classList.add("busy"); $("saveBtn").textContent = picked ? "Subiendo…" : "Guardando…";
   $("saveBtn").disabled = true; $("bar").removeAttribute("value"); $("bar").hidden = false; // barra indeterminada
   try {
@@ -385,15 +394,24 @@ $("docForm").addEventListener("submit", async (e) => {
       const enc = await encryptFile(new File([await res.arrayBuffer()], editing.fileName), lu, lp);
       const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
       await putFile(path, enc.file, upProg); Object.assign(patch, { path, lock: enc.lock });
+    } else if (reLock) {                                       // descifra con la contraseña actual y vuelve a cifrar con la nueva
+      $("saveBtn").textContent = "Cambiando…";
+      const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
+      const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(editing.lock.i) }, oldKey, await res.arrayBuffer());
+      const enc = await encryptFile(new File([plain], editing.fileName), lu, lp);
+      const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
+      await putFile(path, enc.file, upProg); Object.assign(patch, { path, lock: enc.lock });
     }
     if (editing) {
       await mutate((l) => l.map((d) => d.id === editing.id ? { ...d, ...patch } : d), "Actualizar " + title);
       if (patch.path) await removeFile(editing.path);   // borra el archivo anterior
+      if ("lock" in patch) { if (patch.lock && $("rememberOn").checked) vaultSet(editing.id, lu, lp); else vaultDel(editing.id); }
       toast("Cambios guardados");
     } else {
       const nd = { id: crypto.randomUUID(), ...patch };
       freshId = nd.id; setTimeout(() => (freshId = null), 2500);
       await mutate((l) => [nd, ...l], "Publicar " + title);
+      if (nd.lock && $("rememberOn").checked) vaultSet(nd.id, lu, lp);
       toast("Publicado", { label: "Eliminar", fn: () => del(nd) }); SFX.play("success"); burst(innerWidth / 2, innerHeight / 2.5, 100);
     }
     resetForm();
@@ -410,12 +428,12 @@ $("grid").addEventListener("click", async (e) => {
   if (b.dataset.act === "view") return openPreview(d);
   if (b.dataset.act === "copy") return copyLink(d);
   if (!isAdmin) return;
-  if (b.dataset.act === "edit") {
+  if (b.dataset.act === "edit" || b.dataset.act === "pass") {
     resetForm(); editing = d;
     $("title").value = d.title; $("desc").value = d.description; fillSched(d); $("catIn").value = d.category || ""; $("featIn").checked = !!d.featured;
     $("dropText").textContent = "Toca para reemplazar el archivo (opcional)";
     $("formTitle").textContent = "Editar: " + d.title; $("saveBtn").textContent = "Guardar cambios";
-    openPub();
+    openPub(); setupLockUI(d); if (b.dataset.act === "pass") showTab(2);
   } else del(d);
 });
 
@@ -425,7 +443,7 @@ async function del(d) {
   if (card) { card.classList.add("out"); await new Promise((r) => setTimeout(r, 320)); }
   try {
     await mutate((l) => l.filter((x) => x.id !== d.id), "Eliminar " + d.title);
-    await removeFile(d.path); toast("Eliminado"); SFX.play("del");
+    await removeFile(d.path); vaultDel(d.id); toast("Eliminado"); SFX.play("del");
   } catch { card?.classList.remove("out"); toast("No se pudo eliminar"); }
 }
 
@@ -907,3 +925,25 @@ $("catChips").addEventListener("click", (e) => { const b = e.target.closest(".ch
     if (mail) { const a = $("ctMail"); a.hidden = false; a.href = `mailto:${mail}?subject=${encodeURIComponent("Pedido de documento")}`; a.addEventListener("click", () => track("/contacto/correo", "Contacto por correo", true)); }
   }
 }
+
+startBg();                                  // fondo animado (se queda quieto con "reducir movimiento")
+
+/* =====================================================================
+   CONTRASEÑAS DE ARCHIVOS PROTEGIDOS: ver / cambiar (solo administrador)
+   · Si marcas "Recordarla en este teléfono", usuario y contraseña quedan guardados AQUÍ (sin cifrar) para que puedas verlos.
+   · Nunca se suben a GitHub. En otro teléfono, o sin copia guardada, solo se puede CAMBIAR (escribiendo la actual
+     o volviendo a elegir el archivo original); no se puede ver, porque el archivo cifrado no la contiene.
+   ===================================================================== */
+const LOCKKEY = "lock_vault";
+const vaultAll = () => { try { return JSON.parse(localStorage.getItem(LOCKKEY) || "{}") || {}; } catch { return {}; } };
+const vaultGet = (id) => { const v = vaultAll()[id]; return v && typeof v.u === "string" && typeof v.p === "string" ? v : null; };
+const vaultSet = (id, u, p) => { try { const a = vaultAll(); a[id] = { u, p }; localStorage.setItem(LOCKKEY, JSON.stringify(a)); } catch {} };
+const vaultDel = (id) => { try { const a = vaultAll(); delete a[id]; localStorage.setItem(LOCKKEY, JSON.stringify(a)); } catch {} };
+function setupLockUI(d) {
+  const locked = !!(d && d.lock), v = locked ? vaultGet(d.id) : null;
+  $("lockedInfo").hidden = !locked; $("savedBox").hidden = !v; $("oldBox").hidden = !locked || !!v;
+  $("lockOnRow").querySelector("span").textContent = locked ? "Cambiar usuario y contraseña" : "Pedir usuario y contraseña para descargar";
+  $("lockedNote").textContent = v ? "Esta es la que guardaste en este teléfono." : "No está guardada en este teléfono. Si la recuerdas, escríbela abajo para poder cambiarla; si no, vuelve a elegir el archivo original (pestaña 1) y ponle una nueva.";
+  $("savedUser").value = v ? v.u : ""; $("savedPass").value = v ? v.p : "";
+}
+$("forgetBtn").addEventListener("click", () => { if (!editing) return; vaultDel(editing.id); setupLockUI(editing); hidePw(); toast("Borrada de este teléfono"); });
