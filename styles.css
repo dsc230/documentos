@@ -615,3 +615,35 @@ dialog::backdrop{background:radial-gradient(60% 50% at 25% 15%,rgba(70,120,255,.
   .fi.w{top:4.4rem}.fi.x{top:8rem}.fi.p{top:11.6rem}
   @keyframes float{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-6px) rotate(calc(var(--r,0deg)*-1))}}
 }
+
+/* medidor de fortaleza de contraseña */
+.pwmeter{display:flex;gap:4px;margin:.45rem 0 .15rem}
+.pwmeter i{flex:1;height:5px;border-radius:3px;background:var(--line);transition:background .2s}
+.pwmeter[data-lv="1"] i:nth-child(-n+1){background:var(--danger)}
+.pwmeter[data-lv="2"] i:nth-child(-n+2){background:var(--ppt)}
+.pwmeter[data-lv="3"] i:nth-child(-n+3){background:var(--word)}
+.pwmeter[data-lv="4"] i{background:var(--excel)}
+.pwtxt{margin:0 0 .4rem;font-size:.78rem;color:var(--muted);min-height:1em}
+
+/* ============ MÁS EFECTOS (v29) ============ */
+/* destello que cruza los botones principales al tocarlos */
+.btn.primary::after{content:"";position:absolute;inset:0;pointer-events:none;transform:translateX(-120%);
+  background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.38) 50%,transparent 70%)}
+.btn.primary:active::after{transform:translateX(120%);transition:transform .45s ease-out}
+/* chips: rebote al elegir una categoría */
+.chip.on{animation:chippop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes chippop{from{transform:scale(.88)}to{transform:scale(1)}}
+/* buscador: resplandor al escribir */
+#search{transition:border-color .2s,box-shadow .25s}
+#search:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--word) 28%,transparent)}
+/* secciones que aparecen suavemente al bajar */
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
+.reveal.in-view{opacity:1;transform:none}
+/* botón para volver arriba */
+.totop{position:fixed;right:1rem;bottom:5.4rem;z-index:9;width:46px;height:46px;border-radius:50%;padding:0;cursor:pointer;
+  border:1px solid rgba(120,160,255,.35);background:rgba(18,27,44,.8) center/22px no-repeat;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' fill='none' stroke='%237FA8FF' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 18V5M5 11l6-6 6 6'/%3E%3C/svg%3E");
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 0 22px -6px #5B93FF;
+  opacity:0;transform:translateY(16px) scale(.8);pointer-events:none;transition:opacity .25s,transform .25s cubic-bezier(.3,1.5,.5,1)}
+.totop.show{opacity:1;transform:none;pointer-events:auto}
+.totop:active{transform:scale(.9)}

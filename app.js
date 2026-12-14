@@ -1,9 +1,9 @@
-import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=25";
-import { CONFIG } from "./config.js?v=25";
-import { startBg } from "./fx.js?v=25";
-import { officePreview } from "./office.js?v=25";
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=29";
+import { CONFIG } from "./config.js?v=29";
+import { startBg } from "./fx.js?v=29";
+import { officePreview } from "./office.js?v=29";
 /* =====================================================================
-   BIBLIOTECA DE DOCUMENTOS — Vanilla JS, SIN Firebase
+   BIBLIOTECA DE DOCUMENTOS — Vanilla JS, sin servidor propio
    Los archivos se guardan en tu repositorio público de GitHub
    (carpeta files/) y la lista en data/documents.json.
    ===================================================================== */
@@ -64,7 +64,7 @@ function toast(msg, action) {
   t.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), action ? 9000 : 3200);
 }
-const toB64 = (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str)));
+const toB64 = (str) => { const u = new TextEncoder().encode(str); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };   // por bloques: con muchos documentos no se desborda
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
 const fileToB64 = (file) => new Promise((ok, no) => {
   const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(file);
@@ -143,6 +143,7 @@ function putFile(path, file, onProgress) {          // XMLHttpRequest para poder
   }));
 }
 const upProg = (r) => { $("bar").max = 1; $("bar").value = r; $("saveBtn").textContent = "Subiendo… " + Math.round(r * 100) + "%"; };
+let pendingUpload = null;                                   // archivo ya subido que aún no quedó en la lista (se borra si algo falla)
 async function removeFile(path) {
   try {
     const f = await gh(path);
@@ -175,7 +176,11 @@ async function load() {
     } catch { toast("No se pudo cargar la lista."); }
   } finally { hideSplash(); }
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !picked) load(); });
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {      // recarga la lista solo si saliste más de 1 minuto (ahorra datos y peticiones)
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!picked && hiddenAt && Date.now() - hiddenAt > 6e4) load();
+});
 
 /* ---------- Dibujar tarjetas ---------- */
 const GLYPH = {
@@ -209,7 +214,7 @@ function render() {
   list.sort((a, b) => (b.featured - a.featured) || SORTS[sortBy](a, b));          // los destacados van primero
   $("count").textContent = list.length ? `${list.length} documento${list.length > 1 ? "s" : ""}` : "";
   $("empty").hidden = list.length > 0;
-  $("empty").textContent = !configured ? "Falta poner tu usuario y repositorio en app.js."
+  $("empty").textContent = !configured ? "Falta poner tu usuario y repositorio en config.js."
     : docs.length ? "No hay resultados. Prueba con otra búsqueda o filtro." : "Aún no hay documentos publicados.";
 
   const anim = enter; enter = false;   // la animación de entrada solo corre al cargar o cambiar de filtro
@@ -264,7 +269,7 @@ async function verifyToken() {
   } catch { tokenWhy = "No hay conexión con GitHub. Revisa tu internet."; return false; }
 }
 $("adminBtn").addEventListener("click", () => {
-  if (!configured) return toast("Primero configura tu usuario y repositorio en app.js");
+  if (!configured) return toast("Primero configura tu usuario y repositorio en config.js");
   if (isAdmin) { token = ""; sessionStorage.removeItem("gh_token"); return setAdmin(false); }
   openLogin();
 });
@@ -356,6 +361,48 @@ $("lockOn").addEventListener("change", () => { $("lockBox").hidden = !$("lockOn"
 $("btnNew").addEventListener("click", () => { resetForm(); openPub(); });
 $("btnOut").addEventListener("click", () => $("adminBtn").click());
 $("btnStats").addEventListener("click", () => openStats());
+function pwLevel(p) {                                       // 0 vacía · 1 débil · 2 aceptable · 3 buena · 4 excelente
+  if (!p) return 0;
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(p)).length;
+  if (p.length < 12 || new Set(p).size < 5) return 1;
+  if (/^(.)\1+$/.test(p) || /(1234|abcd|qwer|contrase|password)/i.test(p)) return 1;
+  const score = (p.length >= 16 ? 2 : p.length >= 14 ? 1 : 0) + (kinds >= 3 ? 1 : 0) + (kinds === 4 ? 1 : 0);
+  if (kinds < 2) return 2;                                  // solo un tipo de carácter: nunca más que "Aceptable"
+  return score >= 3 ? 4 : score >= 1 ? 3 : 2;
+}
+const PW_TXT = ["", "Débil: usa 12 o más caracteres y mezcla letras y números", "Aceptable", "Buena", "Excelente"];
+$("lockPass").addEventListener("input", () => { const l = pwLevel($("lockPass").value); $("pwMeter").dataset.lv = l; $("pwTxt").textContent = PW_TXT[l]; });
+
+$("btnRestore").addEventListener("click", () => $("restoreFile").click());
+$("restoreFile").addEventListener("change", async (e) => {   // restaura desde un respaldo: añade lo que falta, no toca lo existente
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    if (f.size > 5 * 1048576) return toast("El respaldo es demasiado grande");
+    const raw = JSON.parse(await f.text());
+    const list = (Array.isArray(raw) ? raw : []).map(safeDoc).filter(Boolean);
+    if (!list.length) return toast("Ese archivo no parece un respaldo válido");
+    const have = new Set((await readManifest()).list.map((d) => d.id)), add = list.filter((d) => !have.has(d.id));
+    if (!add.length) return toast("No falta nada: todo ya está en la lista");
+    if (!confirm("Se añadirán " + add.length + " archivo(s) a la lista. Los archivos en sí deben seguir en el repositorio. ¿Continuar?")) return;
+    await mutate((l) => { const ids = new Set(l.map((d) => d.id)); return [...add.filter((d) => !ids.has(d.id)), ...l]; }, "Restaurar respaldo (" + add.length + ")");
+    toast("Restaurados " + add.length + " archivo(s)"); load();
+  } catch (err) { console.error(err); toast("No se pudo restaurar el respaldo"); }
+});
+$("btnBackup").addEventListener("click", async () => {     // descarga la lista de archivos (títulos, categorías, fechas, protección); no incluye los archivos en sí
+  try {
+    const { list } = await readManifest();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 1)], { type: "application/json" }));
+    a.download = "respaldo-biblioteca-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Respaldo descargado (" + list.length + " archivos)");
+  } catch { toast("No se pudo crear el respaldo"); }
+});
+document.addEventListener("keydown", (e) => {                // "/" va a la búsqueda · Esc la limpia
+  const t = e.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+  if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector("dialog[open]")) { e.preventDefault(); $("search").focus(); }
+  else if (e.key === "Escape" && t === $("search") && $("search").value) { $("searchX").click(); }
+});
+addEventListener("offline", () => toast("Sin conexión: verás lo ya guardado"));
+addEventListener("online", () => { toast("Conexión recuperada"); if (!picked) load(); });
 $("btnClean").addEventListener("click", () => { if (!docs.some((d) => isExpired(d))) return toast("No hay archivos vencidos"); purgeExpired(0); });
 
 /* ---------- Publicar o guardar cambios ---------- */
@@ -367,9 +414,10 @@ $("docForm").addEventListener("submit", async (e) => {
   const sc = readSched(); if (sc.err) { showTab(2); return toast(sc.err); }
   const lockOn = $("lockOn").checked, lu = $("lockUser").value.trim(), lp = $("lockPass").value, lp2 = $("lockPass2").value;
   if (lockOn && !picked && !editing) { showTab(2); return toast("Elige primero el archivo que quieres proteger"); }
-  if (lockOn && (lu.length < 3 || lp.length < 8)) { showTab(2); return toast("Usuario de mínimo 3 letras y contraseña de mínimo 8 caracteres"); }
+  if (lockOn && (lu.length < 3 || lp.length < 12)) { showTab(2); return toast("Usuario de mínimo 3 letras y contraseña de mínimo 12 caracteres"); }
   if (lockOn && lp !== lp2) { showTab(2); return toast("Las dos contraseñas no coinciden"); }
   if (picked && editing && editing.lock && !lockOn && !confirm("Este archivo está protegido. Si lo reemplazas sin marcar la protección, quedará público. ¿Continuar?")) return;
+  if (!editing && docs.some((d) => norm(d.title) === norm(title)) && !confirm("Ya existe un archivo con el título «" + title + "». ¿Publicar de todos modos?")) return;
   const reLock = !!(lockOn && !picked && editing && editing.lock); let oldKey = null;     // cambiar usuario/contraseña sin volver a subir el archivo
   if (reLock) {
     const sv = vaultGet(editing.id), ou = sv ? sv.u : $("oldUser").value.trim(), op = sv ? sv.p : $("oldPass").value;
@@ -386,37 +434,38 @@ $("docForm").addEventListener("submit", async (e) => {
       let up = picked, lock = null;
       if (lockOn) { $("saveBtn").textContent = "Cifrando…"; const enc = await encryptFile(picked, lu, lp); up = enc.file; lock = enc.lock; $("saveBtn").textContent = "Subiendo…"; }
       const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}${lock ? ".enc" : ""}`;
-      await putFile(path, up, upProg);
+      await putFile(path, up, upProg); pendingUpload = path;
       Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock });
     } else if (editing && !editing.lock && lockOn) {          // proteger un archivo ya publicado: se baja, se cifra aquí y se sube de nuevo
       $("saveBtn").textContent = "Protegiendo…";
       const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
       const enc = await encryptFile(new File([await res.arrayBuffer()], editing.fileName), lu, lp);
       const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
-      await putFile(path, enc.file, upProg); Object.assign(patch, { path, lock: enc.lock });
+      await putFile(path, enc.file, upProg); pendingUpload = path; Object.assign(patch, { path, lock: enc.lock });
     } else if (reLock) {                                       // descifra con la contraseña actual y vuelve a cifrar con la nueva
       $("saveBtn").textContent = "Cambiando…";
       const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(editing.lock.i) }, oldKey, await res.arrayBuffer());
       const enc = await encryptFile(new File([plain], editing.fileName), lu, lp);
       const path = `files/${Date.now()}_${editing.fileName.replace(/[^\w.\-]/g, "_").slice(-100)}.enc`;
-      await putFile(path, enc.file, upProg); Object.assign(patch, { path, lock: enc.lock });
+      await putFile(path, enc.file, upProg); pendingUpload = path; Object.assign(patch, { path, lock: enc.lock });
     }
     if (editing) {
-      await mutate((l) => l.map((d) => d.id === editing.id ? { ...d, ...patch } : d), "Actualizar " + title);
+      await mutate((l) => l.map((d) => d.id === editing.id ? { ...d, ...patch } : d), "Actualizar " + title); pendingUpload = null;
       if (patch.path) await removeFile(editing.path);   // borra el archivo anterior
       if ("lock" in patch) { if (patch.lock && $("rememberOn").checked) vaultSet(editing.id, lu, lp); else vaultDel(editing.id); }
       toast("Cambios guardados");
     } else {
       const nd = { id: crypto.randomUUID(), ...patch };
       freshId = nd.id; setTimeout(() => (freshId = null), 2500);
-      await mutate((l) => [nd, ...l], "Publicar " + title);
+      await mutate((l) => [nd, ...l], "Publicar " + title); pendingUpload = null;
       if (nd.lock && $("rememberOn").checked) vaultSet(nd.id, lu, lp);
       toast("Publicado", { label: "Eliminar", fn: () => del(nd) }); SFX.play("success"); burst(innerWidth / 2, innerHeight / 2.5, 100);
     }
     resetForm();
   } catch (err) {
-    console.error(err); toast("Error al guardar. Revisa que tu token tenga permiso Contents: Read and write.");
+    console.error(err); if (pendingUpload) { removeFile(pendingUpload); pendingUpload = null; }
+    toast(/GitHub (401|403|404)/.test(String(err && err.message)) ? "Error al guardar. Revisa que tu token tenga permiso Contents: Read and write." : "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
     $("saveBtn").disabled = false; $("bar").hidden = true; $("saveBtn").classList.remove("busy"); $("saveBtn").textContent = editing ? "Guardar cambios" : "Publicar";
   }
 });
@@ -475,7 +524,7 @@ load();
    · Los visitantes ven los cambios al abrir la página o al volver a la
      pestaña (no es en tiempo real). GitHub limita las consultas anónimas a
      60 por hora por visitante, más que suficiente para este uso.
-   · Límite recomendado por archivo: 50 MB.
+   · Límite por archivo: 30 MB.
    ===================================================================== */
 
 /* =====================================================================
@@ -666,7 +715,7 @@ const gameBtn = document.createElement("button");
 gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.title = "Jugar: Atrapa los archivos"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
 const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay" referrerpolicy="no-referrer"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
-function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=4"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=29"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
 function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
 gameBtn.addEventListener("click", openGame);
 addEventListener("message", (e) => { if (e.origin === location.origin && e.source === gameFrame.contentWindow && e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
@@ -896,7 +945,7 @@ function openStats() {
   const vis = el("div", "schart"); vis.append(el("h3", "", "Visitas y dispositivos"));
   if (!STATS_ON) {
     vis.append(el("p", "", "Aún no está activado. Para saber cuántas personas entran, desde qué dispositivo y de dónde llegan:"));
-    const ol = el("ol"); for (const t of ["Crea una cuenta gratis en goatcounter.com y elige un código (por ejemplo, minegocio).", "En app.js, dentro de CONFIG, escribe ese código en stats: \"minegocio\".", "Sube app.js de nuevo. Listo: empieza a contar."]) ol.append(el("li", "", t));
+    const ol = el("ol"); for (const t of ["Crea una cuenta gratis en goatcounter.com y elige un código (por ejemplo, minegocio).", "En config.js escribe ese código en stats: \"minegocio\".", "Sube config.js de nuevo. Listo: empieza a contar."]) ol.append(el("li", "", t));
     const a = el("a", "btn primary", "Crear cuenta en GoatCounter"); a.href = "https://www.goatcounter.com"; a.target = "_blank"; a.rel = "noopener noreferrer"; vis.append(ol, a);
   } else {
     const n = el("p", "bigv", "…"); vis.append(n, el("p", "", "Visitas totales. En tu panel ves el detalle por dispositivo (celular, tablet, computadora), navegador, país y origen (WhatsApp, correo, buscadores, enlace directo), y qué archivos abren y descargan."));
@@ -947,3 +996,15 @@ function setupLockUI(d) {
   $("savedUser").value = v ? v.u : ""; $("savedPass").value = v ? v.p : "";
 }
 $("forgetBtn").addEventListener("click", () => { if (!editing) return; vaultDel(editing.id); setupLockUI(editing); hidePw(); toast("Borrada de este teléfono"); });
+
+/* ===== Efectos extra (v29): vibración suave, volver arriba y aparición al bajar ===== */
+document.addEventListener("pointerdown", (e) => {             // vibración corta al tocar botones (si el sonido está activo)
+  if (navigator.vibrate && SFX.on && e.target.closest && e.target.closest(".btn,.chip,.dl,.mini,.sfx,.gamefab,.totop")) navigator.vibrate(8);
+}, { passive: true });
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+addEventListener("scroll", () => $("toTop").classList.toggle("show", scrollY > 700), { passive: true });
+$("toTop").addEventListener("click", () => { SFX.play("pick"); scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" }); });
+if ("IntersectionObserver" in window && !reduceMotion) {
+  const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) { x.target.classList.add("in-view"); io.unobserve(x.target); } }), { threshold: 0.12 });
+  document.querySelectorAll("#contact, footer").forEach((el) => { el.classList.add("reveal"); io.observe(el); });
+}

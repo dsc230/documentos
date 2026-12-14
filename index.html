@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script src="boot.js?v=25"></script>
+  <script src="boot.js?v=29"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
@@ -32,7 +32,7 @@
   <meta name="twitter:title" content="Documentos para descargar">
   <meta name="twitter:description" content="Plantillas de Word, Excel y PowerPoint, además de imágenes, audio y video.">
   <meta name="twitter:image" content="https://dsc230.github.io/documentos/og.jpg">
-  <link rel="stylesheet" href="styles.css?v=25">
+  <link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
   <div class="bgfx" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><canvas id="bg"></canvas></div>
@@ -58,6 +58,9 @@
         <button id="btnNew" class="btn primary" type="button">Publicar archivo</button>
         <button id="btnStats" class="btn ghost" type="button">Estadísticas</button>
         <button id="btnClean" class="btn ghost" type="button">Limpiar vencidos</button>
+        <button id="btnBackup" class="btn ghost" type="button">Respaldo</button>
+        <button id="btnRestore" class="btn ghost" type="button">Restaurar</button>
+        <input id="restoreFile" type="file" accept="application/json,.json" hidden>
         <button id="btnOut" class="btn ghost" type="button">Cerrar sesión</button>
       </div>
     </section>
@@ -176,7 +179,8 @@
           <label class="chk" id="lockOnRow"><input type="checkbox" id="lockOn"><span>Pedir usuario y contraseña para descargar</span></label>
           <div id="lockBox" class="lockbox" hidden>
             <label>Usuario<input id="lockUser" type="text" maxlength="40" autocomplete="off"></label>
-            <label>Contraseña (mínimo 8)<span class="pw"><input id="lockPass" type="password" maxlength="100" autocomplete="new-password"><button type="button" class="eye" data-eye="lockPass" aria-label="Mostrar contraseña"></button></span></label>
+            <label>Contraseña (mínimo 12)<span class="pw"><input id="lockPass" type="password" maxlength="100" autocomplete="new-password"><button type="button" class="eye" data-eye="lockPass" aria-label="Mostrar contraseña"></button></span></label>
+            <div id="pwMeter" class="pwmeter" data-lv="0" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p id="pwTxt" class="pwtxt" aria-live="polite"></p>
             <label>Repite la contraseña<span class="pw"><input id="lockPass2" type="password" maxlength="100" autocomplete="new-password"><button type="button" class="eye" data-eye="lockPass2" aria-label="Mostrar contraseña"></button></span></label>
             <label class="chk"><input type="checkbox" id="rememberOn" checked><span>Recordarla en este teléfono para poder verla después</span></label>
             <p class="hint">El archivo se cifra en tu teléfono antes de subirse. Lo guardado en este teléfono no está cifrado: úsalo solo en tu propio dispositivo. Sin copia guardada, una contraseña olvidada no se puede recuperar.</p>
@@ -204,9 +208,10 @@
     </div>
   </dialog>
 
+  <button id="toTop" class="totop" type="button" aria-label="Volver arriba"></button>
   <div id="toast" role="status"></div>
 
-  <!-- type="module" es obligatorio para usar Firebase v10 modular -->
-  <script type="module" src="app.js?v=25"></script>
+  <!-- type="module" es obligatorio para importar config.js, crypto.js y demás módulos -->
+  <script type="module" src="app.js?v=29"></script>
 </body>
 </html>
