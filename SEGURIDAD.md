@@ -85,3 +85,8 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - Al protegerlo puedes marcar "Recordarla en este teléfono": usuario y contraseña se guardan **sin cifrar en el navegador de ese dispositivo** (nunca en GitHub) y solo se muestran en modo administrador. Úsalo solo en tu propio teléfono; "Borrar de este teléfono" las quita.
 - **Cambiar** la contraseña: con la guardada (o escribiendo la actual) se descifra y se vuelve a cifrar con la nueva sin volver a subir el original. Si no la recuerdas y no está guardada: vuelve a elegir el archivo original y ponle una nueva; sin el original no hay forma de recuperarlo.
 - Al proteger se pide repetir la contraseña (evita errores de dedo) y hay un ojito para verla mientras escribes.
+
+## Archivos ZIP con sitio web (v32)
+- Al elegir un `.zip` se **lee su índice en tu teléfono, sin descomprimirlo ni ejecutar nada**, y solo se acepta si contiene al menos un archivo HTML. Se cuentan también los CSS y JS y se muestran en la tarjeta.
+- Se rechaza el ZIP si: tiene contraseña (no se puede verificar), trae rutas inseguras (`../`), contiene ejecutables (.exe, .bat, .msi, .dll, .jar, .apk, etc.), es ZIP64, tiene más de 3 000 archivos o pesa más de 300 MB descomprimido.
+- Es una **comprobación de estructura, no un antivirus**: el contenido del JavaScript no se revisa. El sitio solo ofrece el ZIP para descargar; nunca lo abre ni lo ejecuta.

@@ -1,7 +1,7 @@
-import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=29";
-import { CONFIG } from "./config.js?v=29";
-import { startBg } from "./fx.js?v=29";
-import { officePreview } from "./office.js?v=29";
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=32";
+import { CONFIG } from "./config.js?v=32";
+import { startBg } from "./fx.js?v=32";
+import { officePreview } from "./office.js?v=32";
 /* =====================================================================
    BIBLIOTECA DE DOCUMENTOS — Vanilla JS, sin servidor propio
    Los archivos se guardan en tu repositorio público de GitHub
@@ -11,7 +11,7 @@ import { officePreview } from "./office.js?v=29";
 /* Tus datos (usuario, repositorio, contacto, estadísticas) están en config.js: edita ese archivo, no este. */
 
 const MANIFEST = "data/documents.json";
-const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
+const OKEXT = ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "mp3", "jpg", "jpeg", "png", "mp4", "zip"];   // SVG NO se permite a propósito (puede llevar scripts)            // lista blanca de formatos
 /* SEGURIDAD: cada documento leído del repositorio se valida; lo que no cumpla se descarta.
    Así un archivo data/documents.json alterado no puede inyectar HTML ni apuntar a rutas ajenas. */
 const norm = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036F]/g, "").toLowerCase();       // "presentacion" encuentra "Presentación"
@@ -28,7 +28,7 @@ function safeDoc(d) {
   if (!/^[\w-]{1,64}$/.test(id) || !OKEXT.includes(e) || !/^files\/[\w.\-]{1,200}$/.test(path) || path.includes("..")) return null;
   const when = new Date(d.updatedAt);
   return { id, ext: e, type: TYPES[e].key, path, title: cleanText(d.title, 90), description: cleanText(d.description, 300),
-    fileName: cleanText(d.fileName ?? path.split("/").pop(), 120).replace(/[\/\\]/g, "_"), lock: validLock(d.lock), category: cleanText(d.category ?? "", 24), featured: d.featured === true, size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
+    fileName: cleanText(d.fileName ?? path.split("/").pop(), 120).replace(/[\/\\]/g, "_"), lock: validLock(d.lock), category: cleanText(d.category ?? "", 24), zipInfo: e === "zip" ? cleanText(d.zipInfo ?? "", 60) : "", featured: d.featured === true, size: Math.max(0, Number(d.size) || 0), updatedAt: isNaN(when) ? new Date().toISOString() : when.toISOString(), publishAt: isoOrNull(d.publishAt), expiresAt: isoOrNull(d.expiresAt) };
 }
 const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/`;
 const RAW = `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/`;
@@ -44,7 +44,8 @@ const TYPES = {
   jpg:  { key: "img",   label: "Imagen",     icon: "pic" },
   jpeg: { key: "img",   label: "Imagen",     icon: "pic" },
   png:  { key: "img",   label: "Imagen",     icon: "pic" },
-  mp4:  { key: "video", label: "Video",      icon: "play" }
+  mp4:  { key: "video", label: "Video",      icon: "play" },
+  zip:  { key: "web",   label: "Web ZIP",    icon: "code" }   // sitio web comprimido: HTML + CSS + JS
 };
 
 /* ---------- Utilidades ---------- */
@@ -56,14 +57,24 @@ const fmtDate = (d) => d.toLocaleDateString("es", { day: "numeric", month: "shor
 const configured = !CONFIG.owner.startsWith("TU_");
 let toastTimer;
 function toast(msg, action) {
-  const t = $("toast"); t.textContent = msg;
+  const t = $("toast"), ms = action ? 9000 : 3600;
+  const kind = /no se pudo|error|falló|supera|demasiado|no coinciden|no parece|ya no coincide|rechazad/i.test(msg) ? "err"
+    : /sin conexión|elige|escribe|no hay|no falta|ya existe|primero|revisa|mínimo|falta|permiso/i.test(msg) ? "warn"
+    : /verificad|publicad|guardad|descargad|restaurad|copiad|activad|recuperad|borrad|actualizad|eliminad|hola|listo|cancelad/i.test(msg) ? "ok" : "info";
+  t.dataset.kind = kind;
+  const ic = document.createElement("span"); ic.className = "ti"; ic.setAttribute("aria-hidden", "true");
+  const tx = document.createElement("span"); tx.className = "tm"; tx.textContent = msg;
+  const bar = document.createElement("span"); bar.className = "tp";
+  t.replaceChildren(ic, tx);
   if (action) {
     const b = document.createElement("button"); b.type = "button"; b.className = "toast-act"; b.textContent = action.label;
-    b.onclick = () => { t.classList.remove("show"); action.fn(); }; t.append(b);
+    b.onclick = (e) => { e.stopPropagation(); t.classList.remove("show"); action.fn(); }; t.append(b);
   }
+  t.append(bar); t.style.setProperty("--dur", ms + "ms");
   t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), action ? 9000 : 3200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms);
 }
+$("toast").addEventListener("click", () => $("toast").classList.remove("show"));   // toca la notificación para cerrarla
 const toB64 = (str) => { const u = new TextEncoder().encode(str); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };   // por bloques: con muchos documentos no se desborda
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
 const fileToB64 = (file) => new Promise((ok, no) => {
@@ -84,7 +95,7 @@ function schedChips(d) {
 }
 
 /* ---------- Estado ---------- */
-let docs = [], filter = "all", term = "", editing = null, picked = null, enter = true, freshId = null;
+let docs = [], filter = "all", term = "", editing = null, picked = null, pickedZip = "", enter = true, freshId = null;
 try { localStorage.removeItem("gh_token"); localStorage.removeItem("vault_v1"); } catch {}      // limpieza: borra copias antiguas del token que versiones anteriores guardaban en este navegador
 let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}
 const hadSession = !!token;                  // si ya había sesión de administrador al abrir, esa visita no se cuenta   // tu "llave": solo dura mientras la pestaña esté abierta
@@ -186,7 +197,8 @@ document.addEventListener("visibilitychange", () => {      // recarga la lista s
 const GLYPH = {
   note: '<path d="M26 62V38l18-4v22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="62" r="5" fill="#fff"/><circle cx="40" cy="56" r="5" fill="#fff"/>',
   pic: '<circle cx="42" cy="40" r="4.5" fill="#fff"/><path d="M16 64l12-16 8 10 6-7 10 13z" fill="#fff"/>',
-  play: '<path d="M26 40v22l20-11z" fill="#fff"/>'
+  play: '<path d="M26 40v22l20-11z" fill="#fff"/>',
+  code: '<path d="M25 42l-9 10 9 10M39 42l9 10-9 10M35 40l-6 24" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
 };
 const sheetIcon = (t) => `<svg viewBox="0 0 64 78" fill="none" aria-hidden="true">
   <path d="M6 4h34l18 18v52H6z" fill="currentColor"/><path d="M40 4v18h18" fill="#fff" opacity=".35"/>
@@ -195,8 +207,8 @@ const sheetIcon = (t) => `<svg viewBox="0 0 64 78" fill="none" aria-hidden="true
 const shareUrl = (d, s = "") => `${location.origin}${location.pathname}${s ? "?s=" + s : ""}#d-${d.id}`;      // ?s= dice por dónde se compartió (wa, mail, link)
 function shareRow(d) {                                    // Ver · Enlace · WhatsApp · Correo
   const id = esc(d.id), uw = shareUrl(d, "wa"), um = shareUrl(d, "mail");
-  return `<div class="share">
-    <button class="mini" type="button" data-act="view" data-id="${id}" aria-label="Vista previa">Ver</button>
+  return `<div class="share${d.type === "web" ? " n3" : ""}">
+    ${d.type === "web" ? "" : `<button class="mini" type="button" data-act="view" data-id="${id}" aria-label="Vista previa">Ver</button>`}
     <button class="mini" type="button" data-act="copy" data-id="${id}" aria-label="Copiar enlace">Enlace</button>
     <a class="mini wa" href="https://wa.me/?text=${encodeURIComponent(d.title + " — " + uw)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
     <a class="mini mail" href="mailto:?subject=${encodeURIComponent(d.title)}&amp;body=${encodeURIComponent("Te comparto este archivo: " + um)}">Correo</a></div>`;
@@ -210,7 +222,7 @@ function buildCats() {                                    // chips de categoría
 function render() {
   buildCats();
   const list = docs.filter((d) => visible(d) && (filter === "all" || d.type === filter) && (!catFilter || d.category === catFilter) &&
-    norm(`${d.title} ${d.description} ${d.fileName} ${d.ext} ${d.category}`).includes(term));
+    norm(`${d.title} ${d.description} ${d.fileName} ${d.ext} ${d.category} ${d.zipInfo || ""} ${d.type === "web" ? "web html css javascript sitio zip" : ""}`).includes(term));
   list.sort((a, b) => (b.featured - a.featured) || SORTS[sortBy](a, b));          // los destacados van primero
   $("count").textContent = list.length ? `${list.length} documento${list.length > 1 ? "s" : ""}` : "";
   $("empty").hidden = list.length > 0;
@@ -223,8 +235,8 @@ function render() {
     return `<article class="card ${t.key}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${esc(d.id)}">
       <div class="thumb">${sheetIcon(t)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
       <div class="body">
-        <h3>${esc(d.title)}</h3><p>${esc(d.description)}</p>
-        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.featured ? '<span class="sch star">★ Destacado</span>' : ""}${d.category ? `<span class="cat">${esc(d.category)}</span>` : ""}${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
+        <h3>${esc(d.title).replace(/([_.-])/g, "$1\u200B")}</h3><p>${esc(d.description)}</p>
+        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.zipInfo ? `<span class="zipc">${esc(d.zipInfo)}</span>` : ""}${d.featured ? '<span class="sch star">★ Destacado</span>' : ""}${d.category ? `<span class="cat">${esc(d.category)}</span>` : ""}${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
         <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
         ${shareRow(d)}
         ${isAdmin ? `<div class="adm">
@@ -326,16 +338,51 @@ async function sniff(file) {                // firma real del archivo (no basta 
     case "png": return [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A].every((v, i) => b[i] === v);
     case "jpg": return b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF;
     case "mp3": return (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0);   // etiqueta ID3 o cabecera de audio
+    case "zip": return b[0] === 0x50 && b[1] === 0x4B && b[2] === 0x03 && b[3] === 0x04;          // ZIP con contenido
     case "mp4": return b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70;         // "ftyp"
     default: return false;
   }
 }
+/* Verifica un ZIP SIN descomprimirlo: lee su índice y comprueba que traiga HTML (y cuenta CSS y JS). */
+const ZIP_BAD = /\.(exe|bat|cmd|com|msi|scr|ps1|vbs|dll|jar|apk|lnk)$/i;
+async function inspectZip(file) {
+  const fail = (why) => ({ ok: false, why });
+  const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer()), dv = new DataView(tail.buffer);
+  let p = tail.length - 22; while (p >= 0 && dv.getUint32(p, true) !== 0x06054B50) p--;
+  if (p < 0) return fail("está dañado o incompleto");
+  const total = dv.getUint16(p + 10, true), cdSize = dv.getUint32(p + 12, true), cdOff = dv.getUint32(p + 16, true);
+  if (total === 0xFFFF || cdSize === 0xFFFFFFFF || cdOff === 0xFFFFFFFF) return fail("es ZIP64; crea un ZIP normal");
+  if (!total || total > 3000 || cdOff + cdSize > file.size) return fail(total > 3000 ? "tiene demasiados archivos (máx. 3000)" : "está dañado");
+  const cd = new Uint8Array(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), cv = new DataView(cd.buffer), dec = new TextDecoder("utf-8");
+  let o = 0, html = 0, css = 0, js = 0, n = 0, bytes = 0, index = false;
+  while (o + 46 <= cd.length && cv.getUint32(o, true) === 0x02014B50) {
+    const flags = cv.getUint16(o + 8, true), usize = cv.getUint32(o + 24, true), nl = cv.getUint16(o + 28, true), el = cv.getUint16(o + 30, true), cl = cv.getUint16(o + 32, true);
+    const name = dec.decode(cd.subarray(o + 46, o + 46 + nl)).replace(/\\/g, "/"); o += 46 + nl + el + cl;
+    if (flags & 1) return fail("tiene contraseña y no se puede verificar");
+    if (name.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(name) || /^[A-Za-z]:/.test(name)) return fail("trae rutas no seguras");
+    if (name.endsWith("/") || name.startsWith("__MACOSX/") || name.endsWith(".DS_Store")) continue;
+    n++; bytes += usize;
+    if (ZIP_BAD.test(name)) return fail("contiene un archivo ejecutable (" + name.split("/").pop() + ")");
+    const e = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+    if (e === "html" || e === "htm") { html++; if (/(^|\/)index\.html?$/i.test(name) && name.split("/").length <= 2) index = true; }
+    else if (e === "css") css++; else if (e === "js" || e === "mjs") js++;
+  }
+  if (bytes > 300 * 1048576) return fail("pesa demasiado al descomprimirse (máx. 300 MB)");
+  if (!html) return fail("no contiene ningún archivo HTML");
+  return { ok: true, index, info: [html + " HTML", css && css + " CSS", js && js + " JS"].filter(Boolean).join(" · ") };
+}
 async function setFile(file) {
   if (!file) return;
-  if (!OKEXT.includes(ext(file.name))) return toast("Formatos permitidos: Word, Excel, PowerPoint, .jpg, .png, .mp3 y .mp4");
+  if (!OKEXT.includes(ext(file.name))) return toast("Formatos permitidos: Word, Excel, PowerPoint, .jpg, .png, .mp3, .mp4 y .zip (web)");
   if (file.size > 30 * 1048576) return toast("El archivo supera 30 MB. Comprímelo antes de subirlo.");
   if (!(await sniff(file))) { picked = null; $("file").value = ""; return toast("El contenido no coincide con su extensión. Archivo rechazado."); }
-  picked = file;
+  let zi = "";
+  if (ext(file.name) === "zip") {
+    const r = await inspectZip(file).catch(() => ({ ok: false, why: "no se pudo leer" }));
+    if (!r.ok) { picked = null; pickedZip = ""; $("file").value = ""; $("drop").classList.remove("picked"); $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo"; return toast("ZIP rechazado: " + r.why); }
+    zi = r.info; toast("ZIP verificado: " + r.info + (r.index ? "" : " (sin index.html en la raíz)"));
+  }
+  picked = file; pickedZip = zi;
   $("drop").classList.remove("picked"); void $("drop").offsetWidth; $("drop").classList.add("picked"); $("drop").dataset.t = TYPES[ext(file.name)].key; SFX.play("pick");
   $("dropText").textContent = `${file.name} (${fmtSize(file.size)})`;
   if (!$("title").value) $("title").value = cleanText(file.name.replace(/\.[^.]+$/, ""), 90);
@@ -347,7 +394,7 @@ $("file").addEventListener("change", (e) => setFile(e.target.files[0]));
 $("drop").addEventListener("drop", (e) => { e.preventDefault(); setFile(e.dataTransfer.files[0]); });
 
 function resetForm() {
-  editing = null; picked = null; $("docForm").reset(); syncSched(); $("bar").hidden = true;
+  editing = null; picked = null; pickedZip = ""; $("docForm").reset(); syncSched(); $("bar").hidden = true;
   $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo";
   $("formTitle").textContent = "Publicar un documento"; $("saveBtn").textContent = "Publicar";
   $("saveBtn").disabled = false; $("saveBtn").classList.remove("busy"); $("lockBox").hidden = true; setupLockUI(null); hidePw(); showTab(0); closePub(); $("drop").classList.remove("picked");
@@ -435,7 +482,7 @@ $("docForm").addEventListener("submit", async (e) => {
       if (lockOn) { $("saveBtn").textContent = "Cifrando…"; const enc = await encryptFile(picked, lu, lp); up = enc.file; lock = enc.lock; $("saveBtn").textContent = "Subiendo…"; }
       const path = `files/${Date.now()}_${picked.name.replace(/[^\w.\-]/g, "_").slice(-100)}${lock ? ".enc" : ""}`;
       await putFile(path, up, upProg); pendingUpload = path;
-      Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock });
+      Object.assign(patch, { path, fileName: picked.name, size: picked.size, ext: e2, type: TYPES[e2].key, lock, zipInfo: e2 === "zip" ? pickedZip : "" });
     } else if (editing && !editing.lock && lockOn) {          // proteger un archivo ya publicado: se baja, se cifra aquí y se sube de nuevo
       $("saveBtn").textContent = "Protegiendo…";
       const res = await fetch(RAW + encodeURI(editing.path), { cache: "no-store" }); if (!res.ok) throw new Error("No se pudo leer el archivo actual");
@@ -715,7 +762,7 @@ const gameBtn = document.createElement("button");
 gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.title = "Jugar: Atrapa los archivos"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
 const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay" referrerpolicy="no-referrer"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
-function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=29"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=32"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
 function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
 gameBtn.addEventListener("click", openGame);
 addEventListener("message", (e) => { if (e.origin === location.origin && e.source === gameFrame.contentWindow && e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
@@ -1008,3 +1055,12 @@ if ("IntersectionObserver" in window && !reduceMotion) {
   const io = new IntersectionObserver((en) => en.forEach((x) => { if (x.isIntersecting) { x.target.classList.add("in-view"); io.unobserve(x.target); } }), { threshold: 0.12 });
   document.querySelectorAll("#contact, footer").forEach((el) => { el.classList.add("reveal"); io.observe(el); });
 }
+
+/* ===== v32: barra de progreso al bajar y foco de luz que sigue al mouse (solo PC) ===== */
+const scrollBar = document.createElement("div"); scrollBar.className = "scrollprog"; document.body.append(scrollBar);
+const paintScroll = () => { const h = document.documentElement.scrollHeight - innerHeight; scrollBar.style.setProperty("--p", h > 0 ? Math.min(1, scrollY / h).toFixed(3) : 0); };
+addEventListener("scroll", paintScroll, { passive: true }); addEventListener("resize", paintScroll); paintScroll();
+if (matchMedia("(hover:hover) and (pointer:fine)").matches) $("grid").addEventListener("pointermove", (e) => {
+  const c = e.target.closest && e.target.closest(".card"); if (!c) return; const r = c.getBoundingClientRect();
+  c.style.setProperty("--mx", (e.clientX - r.left) + "px"); c.style.setProperty("--my", (e.clientY - r.top) + "px");
+}, { passive: true });

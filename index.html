@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script src="boot.js?v=29"></script>
+  <script src="boot.js?v=32"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Outfit:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="icon-192.png">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -32,7 +32,7 @@
   <meta name="twitter:title" content="Documentos para descargar">
   <meta name="twitter:description" content="Plantillas de Word, Excel y PowerPoint, además de imágenes, audio y video.">
   <meta name="twitter:image" content="https://dsc230.github.io/documentos/og.jpg">
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body>
   <div class="bgfx" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><canvas id="bg"></canvas></div>
@@ -67,7 +67,7 @@
 
     <!-- BÚSQUEDA Y FILTROS -->
     <section class="tools">
-      <div class="sbox"><input id="search" type="search" placeholder="Buscar por título, palabra o formato" aria-label="Buscar documentos" autocomplete="off"><button id="searchX" class="sx" type="button" aria-label="Borrar búsqueda" hidden>×</button></div>
+      <div class="sbox"><input id="search" type="search" placeholder="Buscar título o formato" aria-label="Buscar documentos" autocomplete="off"><button id="searchX" class="sx" type="button" aria-label="Borrar búsqueda" hidden>×</button></div>
       <div class="chips" id="chips" role="group" aria-label="Filtrar por tipo">
         <button class="chip on" data-f="all" type="button">Todos</button>
         <button class="chip" data-f="word" type="button">Word</button>
@@ -76,6 +76,7 @@
         <button class="chip" data-f="audio" type="button">Audio</button>
         <button class="chip" data-f="img" type="button">Imágenes</button>
         <button class="chip" data-f="video" type="button">Video</button>
+        <button class="chip" data-f="web" type="button">Web ZIP</button>
       </div>
       <div class="chips" id="catChips" aria-label="Filtrar por categoría" hidden></div>
     </section>
@@ -146,8 +147,8 @@
       <nav class="tabs"><button type="button" class="tab on" data-tab="0">1 · Archivo</button><button type="button" class="tab" data-tab="1">2 · Datos</button><button type="button" class="tab" data-tab="2">3 · Opciones</button></nav>
       <div class="pane on" data-pane="0"><label id="drop" class="drop" for="file">
           <strong id="dropText">Arrastra aquí tu archivo o toca para elegirlo</strong>
-          <span>Word, Excel, PowerPoint, imágenes (.jpg .png), audio (.mp3) o video (.mp4) · máx. 30 MB</span>
-          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png,.mp3,.mp4" hidden>
+          <span>Word, Excel, PowerPoint, imágenes (.jpg .png), audio (.mp3), video (.mp4) o sitio web en ZIP (HTML, CSS y JS) · máx. 30 MB</span>
+          <input id="file" type="file" accept=".docx,.doc,.xlsx,.xls,.pptx,.ppt,.jpg,.jpeg,.png,.mp3,.mp4,.zip" hidden>
         </label></div>
       <div class="pane" data-pane="1"><label>Título<input id="title" type="text" maxlength="90" placeholder="Ej. Plantilla de presupuesto 2026"></label><label>Descripción<textarea id="desc" rows="3" maxlength="300" placeholder="¿Qué contiene y para qué sirve?"></textarea></label>
         <label>Categoría (opcional)<input id="catIn" type="text" maxlength="24" list="catList" placeholder="Ej. Finanzas, Escuela, Trabajo" autocomplete="off"></label><datalist id="catList"></datalist>
@@ -212,6 +213,6 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para importar config.js, crypto.js y demás módulos -->
-  <script type="module" src="app.js?v=29"></script>
+  <script type="module" src="app.js?v=32"></script>
 </body>
 </html>
