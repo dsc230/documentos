@@ -1,7 +1,7 @@
-import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=32";
-import { CONFIG } from "./config.js?v=32";
-import { startBg } from "./fx.js?v=32";
-import { officePreview } from "./office.js?v=32";
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=33";
+import { CONFIG } from "./config.js?v=33";
+import { startBg } from "./fx.js?v=33";
+import { officePreview } from "./office.js?v=33";
 /* =====================================================================
    BIBLIOTECA DE DOCUMENTOS — Vanilla JS, sin servidor propio
    Los archivos se guardan en tu repositorio público de GitHub
@@ -627,8 +627,24 @@ Object.assign(CHARS, {
   img: `<svg class="ch" viewBox="0 0 56 48"><g class="cam"><rect x="4" y="12" width="48" height="30" rx="6" fill="currentColor"/><rect x="18" y="6" width="14" height="8" rx="2" fill="currentColor"/><circle cx="28" cy="27" r="10" class="sv-f"/><circle cx="28" cy="27" r="6" fill="currentColor"/></g><circle class="flash" cx="46" cy="19" r="3.2" fill="#fff"/></svg>`,
   video: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><circle cx="24" cy="12" r="5" class="sv-f"/><circle cx="35" cy="30" r="5" class="sv-f"/><circle cx="13" cy="30" r="5" class="sv-f"/><circle cx="24" cy="24" r="3" class="sv-f"/></g></svg>`
 });
-const SAYS = { ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…", audio: "Descargando tu audio…", img: "Revelando tu imagen…", video: "Cargando tu video…" };
+CHARS.web = `<svg class="ch" viewBox="0 0 48 48"><g class="hopn"><rect x="4" y="8" width="40" height="32" rx="7" fill="currentColor"/><path class="sv-s" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M19 19l-6 5 6 5M29 19l6 5-6 5M26 17l-4 14"/></g></svg>`;
+const SAYS = { web: "Empaquetando tu sitio web…",  ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…", audio: "Descargando tu audio…", img: "Revelando tu imagen…", video: "Cargando tu video…" };
 
+/* Tarjeta de descarga: pequeña, flotante y del color de cada tipo de archivo */
+const hud = (() => {
+  const el = document.createElement("div"); el.id = "dlHud"; el.className = "dlhud"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
+  el.innerHTML = '<div class="dh-ic"></div><div class="dh-main"><div class="dh-top"><b class="dh-name"></b><span class="dh-pct">0%</span></div><div class="dh-bar"><i></i></div><div class="dh-sub"><span class="dh-msg"></span><span class="dh-size"></span></div></div>';
+  document.body.append(el);
+  const q = (s2) => el.querySelector(s2); let tm = 0;
+  return {
+    open(kind, name, msg, icon) { clearTimeout(tm); el.dataset.k = kind; el.classList.remove("done"); q(".dh-ic").innerHTML = icon; q(".dh-name").textContent = name; q(".dh-msg").textContent = msg; q(".dh-size").textContent = ""; this.set(0); el.classList.add("on"); },
+    set(p) { el.style.setProperty("--p", (p / 100).toFixed(3)); q(".dh-pct").textContent = Math.round(p) + "%"; },
+    size(got, total) { q(".dh-size").textContent = total ? fmtSize(got) + " / " + fmtSize(total) : fmtSize(got); },
+    msg(t) { q(".dh-msg").textContent = t; },
+    done(t) { el.classList.add("done"); q(".dh-msg").textContent = t; this.set(100); tm = setTimeout(() => this.close(), 3000); },
+    close() { clearTimeout(tm); el.classList.remove("on"); }
+  };
+})();
 $("grid").addEventListener("click", async (e) => {
   const a = e.target.closest(".dl"); if (!a) return;
   e.preventDefault();
@@ -637,10 +653,11 @@ $("grid").addEventListener("click", async (e) => {
   if (doc && doc.lock) { if (!$("unlockDlg")) return toast("Actualiza index.html para usar descargas protegidas"); key = await askUnlock(doc); if (!key) return; }
   askNotif();
   const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
-  const kind = ["excel", "word", "audio", "img", "video"].find((k) => card.classList.contains(k)) || "ppt";
+  const kind = ["excel", "word", "audio", "img", "video", "web"].find((k) => card.classList.contains(k)) || "ppt";
   let real = 8, shown = 8; const MIN = 2600;      // el personaje tarda al menos 2.6 s en cruzar, aunque el archivo baje al instante
-  const prog = (p) => { shown = p; fill.style.width = p + "%"; a.style.setProperty("--p", p / 100); };
+  const prog = (p) => { shown = p; fill.style.width = p + "%"; a.style.setProperty("--p", p / 100); hud.set(p); };
   a.querySelector(".walk").innerHTML = CHARS[kind];
+  hud.open(kind, doc ? doc.title : a.getAttribute("download"), SAYS[kind], sheetIcon((doc && TYPES[doc.ext]) || TYPES.pptx));
   SFX.play("start"); a.classList.add("busy"); lbl.textContent = SAYS[kind]; prog(8);
   const timer = setInterval(() => prog(Math.max(shown, Math.min(real, 8 + Math.min(1, (Date.now() - t0) / MIN) * 92))), 70);
   try {
@@ -648,20 +665,21 @@ $("grid").addEventListener("click", async (e) => {
     const total = +res.headers.get("content-length") || 0, rd = res.body.getReader(), parts = []; let got = 0;
     for (;;) {
       const { done, value } = await rd.read(); if (done) break;
-      parts.push(value); got += value.length;
+      parts.push(value); got += value.length; hud.size(got, total);
       real = total ? Math.max(8, got / total * 100) : Math.min(90, 8 + got / 5e4);
     }
     real = 100; while (shown < 100) await new Promise((r) => setTimeout(r, 70));
     clearInterval(timer);
     let blob = new Blob(parts);
+    if (key) hud.msg("Descifrando…");
     if (key) blob = new Blob([await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(doc.lock.i) }, key, await blob.arrayBuffer())]);
     const url = URL.createObjectURL(blob), s = document.createElement("a");
     s.href = url; s.download = a.getAttribute("download"); document.body.append(s); s.click(); s.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    a.classList.add("done"); lbl.textContent = "¡Descargado!"; if (doc) track("/descarga/" + doc.id, doc.title, true);
+    a.classList.add("done"); lbl.textContent = "¡Descargado!"; hud.done("✓ ¡Listo! Búscalo en tus descargas"); if (doc) track("/descarga/" + doc.id, doc.title, true);
     SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
     notify("Descarga completa", a.getAttribute("download"));
-  } catch { clearInterval(timer); if (key) toast("No se pudo abrir el archivo protegido"); else if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
+  } catch { clearInterval(timer); hud.close(); if (key) toast("No se pudo abrir el archivo protegido"); else if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
   setTimeout(() => { a.classList.remove("busy", "done"); lbl.textContent = "Descargar"; prog(0); }, 1900);
 });
 
@@ -762,7 +780,7 @@ const gameBtn = document.createElement("button");
 gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.title = "Jugar: Atrapa los archivos"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
 const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay" referrerpolicy="no-referrer"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
-function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=32"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=33"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
 function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
 gameBtn.addEventListener("click", openGame);
 addEventListener("message", (e) => { if (e.origin === location.origin && e.source === gameFrame.contentWindow && e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí

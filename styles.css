@@ -836,3 +836,34 @@ body::after{content:"";position:fixed;left:0;top:0;width:100%;height:100lvh;z-in
   .meta span{font-size:.8rem;padding:.22rem .6rem}
   #toast{max-width:90vw;padding:.65rem .9rem .8rem .7rem;font-size:.92rem}
 }
+
+/* ============ v33: TARJETA DE DESCARGA (pequeña y del color de cada archivo) ============ */
+.dlhud{--c:var(--ppt);position:fixed;left:50%;bottom:calc(5.2rem + env(safe-area-inset-bottom,0px));z-index:70;width:min(92vw,360px);
+  display:flex;align-items:center;gap:.85rem;padding:.8rem 1rem .85rem .8rem;border-radius:22px;color:#EEF2FF;
+  background:linear-gradient(160deg,rgba(26,38,66,.96),rgba(11,17,30,.98));border:1px solid color-mix(in srgb,var(--c) 55%,transparent);
+  box-shadow:0 24px 46px -18px rgba(0,0,0,.85),0 0 38px -10px var(--c);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  transform:translate(-50%,150%) scale(.94);opacity:0;pointer-events:none;transition:transform .55s cubic-bezier(.3,1.4,.5,1),opacity .3s}
+.dlhud.on{transform:translate(-50%,0) scale(1);opacity:1}
+.dlhud[data-k=word]{--c:var(--word)}.dlhud[data-k=excel]{--c:var(--excel)}.dlhud[data-k=ppt]{--c:var(--ppt)}
+.dlhud[data-k=audio]{--c:var(--audio)}.dlhud[data-k=img]{--c:var(--img)}.dlhud[data-k=video]{--c:var(--video)}.dlhud[data-k=web]{--c:var(--web)}
+.dh-ic{position:relative;width:54px;height:54px;flex:none;border-radius:17px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.dh-ic svg{width:30px;height:36px;animation:dhbob 1.1s ease-in-out infinite alternate}
+.dh-ic::after{content:"";position:absolute;inset:-3px;border-radius:20px;border:2px solid var(--c);opacity:0;animation:dhring 1.6s ease-out infinite}
+@keyframes dhbob{to{transform:translateY(-3px) rotate(-5deg)}}
+@keyframes dhring{0%{opacity:.75;transform:scale(.92)}100%{opacity:0;transform:scale(1.28)}}
+.dh-main{flex:1;min-width:0;display:grid;gap:.42rem}
+.dh-top{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem}
+.dh-name{font:700 .95rem var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dh-pct{font:700 .95rem var(--label);color:var(--c);font-variant-numeric:tabular-nums}
+.dh-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.dh-bar i{display:block;height:100%;width:100%;border-radius:inherit;transform:scaleX(var(--p,0));transform-origin:left;transition:transform .12s linear;
+  background:repeating-linear-gradient(115deg,rgba(255,255,255,.3) 0 8px,transparent 8px 16px),linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 58%,#fff));
+  background-size:32px 100%,100% 100%;animation:dhstripe .8s linear infinite}
+@keyframes dhstripe{to{background-position:32px 0,0 0}}
+.dh-sub{display:flex;justify-content:space-between;gap:.6rem;font:500 .74rem var(--label);color:#9FB0CE}
+.dh-msg{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh-size{flex:none;font-variant-numeric:tabular-nums}
+.dlhud.done .dh-bar i{animation:none}
+.dlhud.done .dh-ic svg{animation:chippop .5s cubic-bezier(.3,1.8,.5,1)}
+.dlhud.done .dh-ic::after{animation:none;opacity:0}
+.dlhud.done .dh-msg{color:var(--c);font-weight:700}
