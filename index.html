@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.goatcounter.com; media-src 'self' blob:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://*.goatcounter.com; frame-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script src="boot.js?v=33"></script>
+  <script src="boot.js?v=42"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Biblioteca de documentos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Outfit:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="icon-192.png">
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -32,20 +32,24 @@
   <meta name="twitter:title" content="Documentos para descargar">
   <meta name="twitter:description" content="Plantillas de Word, Excel y PowerPoint, además de imágenes, audio y video.">
   <meta name="twitter:image" content="https://dsc230.github.io/documentos/og.jpg">
-  <link rel="stylesheet" href="styles.css?v=33">
+  <link rel="stylesheet" href="styles.css?v=42">
 </head>
 <body>
-  <div class="bgfx" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i><canvas id="bg"></canvas></div>
+  <div class="bgfx" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><i class="a4"></i></div>
   <div id="splash" aria-live="polite"><div class="lg"><i class="orb"></i><img src="icon-192.png" alt="" width="112" height="112" fetchpriority="high"></div><p>Espere, está cargando</p><div class="bar"><i></i></div></div>
 
 
   <!-- ENCABEZADO -->
   <header class="top">
-    <div class="stage" aria-hidden="true"><canvas id="fx"></canvas><i class="fi w">W</i><i class="fi x">X</i><i class="fi p">P</i></div>
+    
     <div>
       <div class="eyebrow"><img src="icon-192.png" alt="" width="28" height="28"><span>Biblioteca de plantillas</span></div>
       <h1>Documentos para descargar</h1>
       <p>Plantillas, hojas de cálculo y presentaciones listas para usar.</p>
+      <div class="hero-actions">
+        <button id="themeBtn" class="btn ghost themebtn" type="button">Personalizar</button>
+        <button id="installBtn" class="btn ghost install" type="button" hidden>Instalar app</button>
+      </div>
     </div>
     <button id="adminBtn" class="btn ghost" type="button">Modo administrador</button>
   </header>
@@ -77,13 +81,16 @@
         <button class="chip" data-f="img" type="button">Imágenes</button>
         <button class="chip" data-f="video" type="button">Video</button>
         <button class="chip" data-f="web" type="button">Web ZIP</button>
+        <button class="chip" data-f="fav" type="button">★ Favoritos</button>
+        <button class="chip" data-f="dld" type="button">✓ Descargados</button>
       </div>
       <div class="chips" id="catChips" aria-label="Filtrar por categoría" hidden></div>
     </section>
 
     <!-- LISTA (se llena desde app.js) -->
     <div class="listbar"><p id="count" class="count" aria-live="polite"></p>
-      <label class="sort">Ordenar<select id="sortSel" aria-label="Ordenar documentos"><option value="new">Más recientes</option><option value="az">Alfabético (A–Z)</option><option value="big">Más pesados</option><option value="soon">Vencen pronto</option></select></label></div>
+      <label class="sort">Ordenar<select id="sortSel" aria-label="Ordenar documentos"><option value="new">Más recientes</option><option value="az">Alfabético (A–Z)</option><option value="big">Más pesados</option><option value="soon">Vencen pronto</option></select></label>
+      <button id="selBtn" class="btn ghost selbtn" type="button">Elegir</button></div>
     <section id="grid" class="grid"></section>
     <p id="empty" class="empty" hidden></p>
   
@@ -109,7 +116,7 @@
         <li>Los archivos con contraseña se cifran (AES-256) en el teléfono del administrador antes de subirse. Tu usuario y contraseña se usan únicamente en tu dispositivo para abrirlos: no se envían a ningún servidor. Si se olvidan, el archivo no se puede recuperar.</li>
         <li>El título, la descripción y el nombre del archivo no van cifrados. El sitio está en GitHub Pages (GitHub puede registrar datos técnicos de las visitas) y carga tipografías de Google Fonts.</li></ul></details>
     </div>
-    <p class="fcopy">© <span id="ftYear"></span> · Información general, no sustituye asesoría legal.</p>
+    <p class="fcopy">© <span id="ftYear"></span> · Información general, no sustituye asesoría legal.<span id="verTag"></span></p>
   </footer>
 
 
@@ -202,6 +209,30 @@
   </dialog>
 
   <!-- VISTA PREVIA -->
+  <dialog id="themeDlg" class="sheet viewer theme" aria-label="Personalizar">
+    <div class="vwrap">
+      <header class="sh"><h2>Personalizar</h2><button id="themeX" class="x" type="button" aria-label="Cerrar">×</button></header>
+      <div class="vbody tbody">
+        <p class="thint">Mueve el círculo: el giro elige el color y acercarlo al centro lo hace más suave.</p>
+        <div id="wheel" class="wheel" tabindex="0" role="slider" aria-label="Color del tema" aria-valuemin="0" aria-valuemax="360"><span id="wheelKnob" class="knob"></span></div>
+        <div class="tprev"><i></i><span id="themeHex"></span></div>
+        <div id="presets" class="presets"></div>
+        <div class="tlabel">Temas</div>
+        <div id="named" class="named"></div>
+        <div class="tlabel">Intensidad del fondo</div>
+        <div id="depthSeg" class="tseg"><button type="button" data-d="deep">Profundo</button><button type="button" data-d="normal">Normal</button><button type="button" data-d="soft">Suave</button></div>
+        <div class="tlabel">Armonía de colores</div>
+        <div id="harmSeg" class="tseg"><button type="button" data-m="contrast">Contraste</button><button type="button" data-m="soft">Suave</button><button type="button" data-m="mono">Un color</button></div>
+        <div class="tgrid"><button id="surpriseBtn" class="btn ghost" type="button">Sorpresa</button><button id="autoBtn" class="btn ghost" type="button" aria-pressed="false">Automático</button></div>
+        <div class="tlabel">Rendimiento</div>
+        <div id="ecoSeg" class="tseg"><button type="button" data-e="auto">Automático</button><button type="button" data-e="on">Ahorro</button><button type="button" data-e="off">Completo</button></div>
+        <p id="ecoHint" class="thint"></p>
+        <div class="tlabel">Sonido</div>
+        <div id="sfxSeg" class="tseg two"><button type="button" data-s="off">Apagado</button><button type="button" data-s="on">Encendido</button></div>
+        <div class="tacts"><button id="themeReset" class="btn ghost" type="button">Original</button><button id="themeOk" class="btn primary" type="button">Listo</button></div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="viewDlg" class="sheet viewer">
     <div class="vwrap">
       <header class="sh"><h2 id="viewTitle"></h2><button id="viewX" class="x" type="button" aria-label="Cerrar vista previa">×</button></header>
@@ -213,6 +244,6 @@
   <div id="toast" role="status"></div>
 
   <!-- type="module" es obligatorio para importar config.js, crypto.js y demás módulos -->
-  <script type="module" src="app.js?v=33"></script>
+  <script type="module" src="app.js?v=42"></script>
 </body>
 </html>

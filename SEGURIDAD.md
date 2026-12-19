@@ -78,7 +78,7 @@ La única "puerta de escritura" es la API de GitHub, protegida por tu **token**.
 - **Sonidos:** empiezan apagados; el visitante los activa con el botón de la esquina.
 
 ## Tema "Aurora"
-- Fondo animado (`fx.js`): estrellas e íconos de archivo suaves; ~30 cuadros por segundo, se pausa con la pestaña oculta y se detiene con "reducir movimiento". Es solo decoración: no carga nada de internet.
+- Fondo: luces de color estáticas y una cuadrícula suave (sin estrellas ni íconos flotantes desde la v41).
 
 ## Ver y cambiar la contraseña de un archivo protegido
 - La contraseña de un archivo protegido **no está dentro del archivo cifrado**, así que nadie (ni tú, ni GitHub, ni yo) puede recuperarla de ahí.

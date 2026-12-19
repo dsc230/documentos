@@ -1,7 +1,6 @@
-import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=33";
-import { CONFIG } from "./config.js?v=33";
-import { startBg } from "./fx.js?v=33";
-import { officePreview } from "./office.js?v=33";
+import { b64, unb64, deriveKey, encryptFile } from "./crypto.js?v=42";
+import { CONFIG } from "./config.js?v=42";
+import { officePreview } from "./office.js?v=42";
 /* =====================================================================
    BIBLIOTECA DE DOCUMENTOS — Vanilla JS, sin servidor propio
    Los archivos se guardan en tu repositorio público de GitHub
@@ -95,12 +94,18 @@ function schedChips(d) {
 }
 
 /* ---------- Estado ---------- */
-let docs = [], filter = "all", term = "", editing = null, picked = null, pickedZip = "", enter = true, freshId = null;
+let docs = [], filter = "all", term = "", terms = [], editing = null, picked = null, pickedZip = "", enter = true, freshId = null;
 try { localStorage.removeItem("gh_token"); localStorage.removeItem("vault_v1"); } catch {}      // limpieza: borra copias antiguas del token que versiones anteriores guardaban en este navegador
 let token = ""; try { token = sessionStorage.getItem("gh_token") || ""; } catch {}
 const hadSession = !!token;                  // si ya había sesión de administrador al abrir, esa visita no se cuenta   // tu "llave": solo dura mientras la pestaña esté abierta
 var idleT;
 let isAdmin = false, lastSig = "", sortBy = "new", catFilter = "";
+/* Favoritos y descargas: se guardan solo en este dispositivo */
+const sel = new Set(); let selecting = false;                 // selección para descargar varios en un ZIP
+const lsRead = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const lsSave = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const favs = new Set((Array.isArray(lsRead("fav_v1", [])) ? lsRead("fav_v1", []) : []).filter((x) => typeof x === "string"));
+const dld = (() => { const o = lsRead("dld_v1", {}), r = {}; if (o && typeof o === "object") for (const k in o) if (Number.isFinite(o[k])) r[k] = o[k]; return r; })();
 const SORTS = { new: (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt), az: (a, b) => a.title.localeCompare(b.title, "es", { sensitivity: "base" }),
   big: (a, b) => b.size - a.size, soon: (a, b) => (a.expiresAt ? Date.parse(a.expiresAt) : Infinity) - (b.expiresAt ? Date.parse(b.expiresAt) : Infinity) };
 
@@ -207,8 +212,8 @@ const sheetIcon = (t) => `<svg viewBox="0 0 64 78" fill="none" aria-hidden="true
 const shareUrl = (d, s = "") => `${location.origin}${location.pathname}${s ? "?s=" + s : ""}#d-${d.id}`;      // ?s= dice por dónde se compartió (wa, mail, link)
 function shareRow(d) {                                    // Ver · Enlace · WhatsApp · Correo
   const id = esc(d.id), uw = shareUrl(d, "wa"), um = shareUrl(d, "mail");
-  return `<div class="share${d.type === "web" ? " n3" : ""}">
-    ${d.type === "web" ? "" : `<button class="mini" type="button" data-act="view" data-id="${id}" aria-label="Vista previa">Ver</button>`}
+  return `<div class="share">
+    <button class="mini" type="button" data-act="view" data-id="${id}" aria-label="Vista previa">Ver</button>
     <button class="mini" type="button" data-act="copy" data-id="${id}" aria-label="Copiar enlace">Enlace</button>
     <a class="mini wa" href="https://wa.me/?text=${encodeURIComponent(d.title + " — " + uw)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
     <a class="mini mail" href="mailto:?subject=${encodeURIComponent(d.title)}&amp;body=${encodeURIComponent("Te comparto este archivo: " + um)}">Correo</a></div>`;
@@ -221,23 +226,29 @@ function buildCats() {                                    // chips de categoría
 }
 function render() {
   buildCats();
-  const list = docs.filter((d) => visible(d) && (filter === "all" || d.type === filter) && (!catFilter || d.category === catFilter) &&
-    norm(`${d.title} ${d.description} ${d.fileName} ${d.ext} ${d.category} ${d.zipInfo || ""} ${d.type === "web" ? "web html css javascript sitio zip" : ""}`).includes(term));
+  const list = docs.filter((d) => visible(d) && (filter === "all" || (filter === "fav" ? favs.has(d.id) : filter === "dld" ? !!dld[d.id] : d.type === filter)) && (!catFilter || d.category === catFilter) &&
+    matchesTerm(d));
   list.sort((a, b) => (b.featured - a.featured) || SORTS[sortBy](a, b));          // los destacados van primero
   $("count").textContent = list.length ? `${list.length} documento${list.length > 1 ? "s" : ""}` : "";
   $("empty").hidden = list.length > 0;
   $("empty").textContent = !configured ? "Falta poner tu usuario y repositorio en config.js."
+    : filter === "fav" && !favs.size ? "Aún no tienes favoritos. Toca la ★ de una tarjeta para guardarla aquí."
+    : filter === "dld" && !Object.keys(dld).length ? "Aún no has descargado nada desde este dispositivo."
     : docs.length ? "No hay resultados. Prueba con otra búsqueda o filtro." : "Aún no hay documentos publicados.";
+  if (!list.length && terms.length && docs.length) {
+    const sg = suggestion();
+    if (sg) { const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost sugg"; b.textContent = "¿Quisiste decir «" + sg + "»?"; b.onclick = () => { $("search").value = sg; $("searchX").hidden = false; setTerm(sg); render(); }; $("empty").append(document.createElement("br"), b); }
+  }
 
   const anim = enter; enter = false;   // la animación de entrada solo corre al cargar o cambiar de filtro
   $("grid").innerHTML = list.map((d, i) => {
     const t = TYPES[d.ext] || TYPES.docx;
-    return `<article class="card ${t.key}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${esc(d.id)}">
-      <div class="thumb">${sheetIcon(t)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}</div>
+    return `<article class="card ${t.key}${sel.has(d.id) ? " picked" : ""}${anim ? " in" : ""}${d.id === freshId ? " fresh" : ""}" data-card="${esc(d.id)}">
+      <div class="thumb">${sheetIcon(t)}<span class="badge">${t.label} .${esc(d.ext)}</span>${Date.now() - new Date(d.updatedAt) < 6048e5 ? '<span class="tag">Nuevo</span>' : ""}<span class="chk" aria-hidden="true"></span><button class="qr" type="button" data-act="qr" data-id="${esc(d.id)}" aria-label="Código QR para compartir"></button><button class="fav${favs.has(d.id) ? " on" : ""}" type="button" data-act="fav" data-id="${esc(d.id)}" aria-pressed="${favs.has(d.id)}" aria-label="Marcar como favorito">★</button></div>
       <div class="body">
-        <h3>${esc(d.title).replace(/([_.-])/g, "$1\u200B")}</h3><p>${esc(d.description)}</p>
-        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.zipInfo ? `<span class="zipc">${esc(d.zipInfo)}</span>` : ""}${d.featured ? '<span class="sch star">★ Destacado</span>' : ""}${d.category ? `<span class="cat">${esc(d.category)}</span>` : ""}${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
-        <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="walk"></span><span class="lbl">Descargar</span></a>
+        <h3>${hlHtml(d.title, true)}</h3><p>${hlHtml(d.description)}</p>
+        <div class="meta"><span>Actualizado ${fmtDate(new Date(d.updatedAt))}</span><span>${fmtSize(d.size)}</span>${d.zipInfo ? `<span class="zipc">${esc(d.zipInfo)}</span>` : ""}${dld[d.id] ? `<span class="got">✓ Descargado ${fmtDate(new Date(dld[d.id]))}</span>` : ""}${d.featured ? '<span class="sch star">★ Destacado</span>' : ""}${d.category ? `<span class="cat">${esc(d.category)}</span>` : ""}${d.lock ? '<span class="sch lockc">Con contraseña</span>' : ""}${schedChips(d)}</div>
+        <a class="dl" href="${RAW + encodeURI(d.path)}" download="${esc(d.fileName)}" rel="noopener"><span class="fill"></span><span class="lbl">Descargar</span></a>
         ${shareRow(d)}
         ${isAdmin ? `<div class="adm">
           <button class="btn ghost" data-act="edit" data-id="${esc(d.id)}" type="button">Editar / reemplazar</button>
@@ -247,11 +258,71 @@ function render() {
   }).join("");
   $("grid").querySelectorAll(".card").forEach((el, i) => el.style.setProperty("--i", Math.min(i, 12)));
   lastSig = docs.filter(visible).map((d) => d.id).join(",");
+  updateChipCounts();
+}
+function updateChipCounts() {
+  const n = (set) => docs.filter((d) => visible(d) && set(d)).length, cf = document.querySelector('.chip[data-f="fav"]'), cd = document.querySelector('.chip[data-f="dld"]');
+  if (cf) cf.textContent = "★ Favoritos" + (n((d) => favs.has(d.id)) ? " · " + n((d) => favs.has(d.id)) : "");
+  if (cd) cd.textContent = "✓ Descargados" + (n((d) => dld[d.id]) ? " · " + n((d) => dld[d.id]) : "");
+}
+function toggleFav(d, btn) {
+  const on = !favs.has(d.id); if (on) favs.add(d.id); else favs.delete(d.id); lsSave("fav_v1", [...favs]);
+  btn.classList.toggle("on", on); btn.setAttribute("aria-pressed", on); SFX.play("pick");
+  if (on) { const r = btn.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, 14); }
+  toast(on ? "Guardado en favoritos" : "Quitado de favoritos");
+  if (filter === "fav") render(); else updateChipCounts();
+}
+function markGot(id) {
+  dld[id] = Date.now(); lsSave("dld_v1", dld);
+  const m = document.querySelector(`[data-card="${CSS.escape(id)}"] .meta`);
+  if (m && !m.querySelector(".got")) { const sp = document.createElement("span"); sp.className = "got"; sp.textContent = "✓ Descargado " + fmtDate(new Date(dld[id])); m.append(sp); }
+  updateChipCounts();
 }
 
+/* ---------- Búsqueda inteligente: perdona errores de escritura, resalta lo encontrado y sugiere ---------- */
+const hayOf = (d) => norm(`${d.title} ${d.description} ${d.fileName} ${d.ext} ${d.category} ${d.zipInfo || ""} ${d.type === "web" ? "web html css javascript sitio zip" : ""}`);
+function lev(a, b, max) {                                     // distancia de edición (con corte temprano)
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let min = i;
+    for (let j = 1; j <= b.length; j++) { const v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); cur.push(v); if (v < min) min = v; }
+    if (min > max) return max + 1; prev = cur;
+  }
+  return prev[b.length];
+}
+const tolerance = (t) => (t.length >= 8 ? 2 : t.length >= 4 ? 1 : 0);
+function tokenHits(hay, words, t) {                           // ¿la palabra buscada aparece (o casi) en el documento?
+  if (hay.includes(t)) return true; const tol = tolerance(t); if (!tol) return false;
+  return words.some((w) => lev(t, w, tol) <= tol || (w.length > t.length && lev(t, w.slice(0, t.length), tol) <= tol));
+}
+function matchesTerm(d) {
+  if (!terms.length) return true; const hay = hayOf(d), words = hay.split(/[^a-z0-9]+/).filter(Boolean);
+  return terms.every((t) => tokenHits(hay, words, t));
+}
+const fold1 = (ch) => ch.normalize("NFD").replace(/[\u0300-\u036F]/g, "").toLowerCase();
+function hlHtml(text, zw) {                                   // texto seguro con lo encontrado en <mark>
+  const src = String(text), e1 = (t) => { const e = esc(t); return zw ? e.replace(/([_.-])/g, "$1\u200B") : e; };
+  if (!terms.length) return e1(src);
+  let folded = ""; const map = [];
+  for (let i = 0; i < src.length; i++) for (const c of fold1(src[i])) { folded += c; map.push(i); }
+  const rg = [];
+  for (const t of terms) { let p = 0; while ((p = folded.indexOf(t, p)) !== -1) { rg.push([map[p], map[p + t.length - 1] + 1]); p += t.length; } }
+  if (!rg.length) return e1(src);
+  rg.sort((x, y) => x[0] - y[0]); const m = [rg[0]];
+  for (const r of rg.slice(1)) { const l = m[m.length - 1]; if (r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else m.push(r); }
+  let out = "", pos = 0; for (const [a, b] of m) { out += e1(src.slice(pos, a)) + "<mark>" + e1(src.slice(a, b)) + "</mark>"; pos = b; }
+  return out + e1(src.slice(pos));
+}
+function suggestion() {                                       // "¿Quisiste decir…?" con las palabras de tus documentos
+  const vocab = new Set(); docs.filter(visible).forEach((d) => hayOf(d).split(/[^a-z0-9]+/).forEach((w) => { if (w.length >= 4) vocab.add(w); }));
+  const fix = terms.map((t) => { if ([...vocab].some((w) => w.includes(t))) return t; let best = null, bd = 3; for (const w of vocab) { const k = lev(t, w, 2); if (k < bd) { bd = k; best = w; } } return best || t; });
+  const out = fix.join(" "); return out !== terms.join(" ") ? out : "";
+}
+const setTerm = (v) => { term = norm(v.trim()); terms = term.split(/\s+/).filter(Boolean); };
 /* ---------- Búsqueda y filtros ---------- */
-$("search").addEventListener("input", (e) => { term = norm(e.target.value.trim()); $("searchX").hidden = !e.target.value; render(); });
-$("searchX").addEventListener("click", () => { $("search").value = ""; $("searchX").hidden = true; term = ""; render(); $("search").focus(); });
+$("search").addEventListener("input", (e) => { setTerm(e.target.value); $("searchX").hidden = !e.target.value; render(); });
+$("searchX").addEventListener("click", () => { $("search").value = ""; $("searchX").hidden = true; setTerm(""); render(); $("search").focus(); });
 $("sortSel").addEventListener("change", (e) => { sortBy = e.target.value; enter = true; render(); });
 $("chips").addEventListener("click", (e) => {
   const b = e.target.closest(".chip"); if (!b) return;
@@ -343,34 +414,7 @@ async function sniff(file) {                // firma real del archivo (no basta 
     default: return false;
   }
 }
-/* Verifica un ZIP SIN descomprimirlo: lee su índice y comprueba que traiga HTML (y cuenta CSS y JS). */
-const ZIP_BAD = /\.(exe|bat|cmd|com|msi|scr|ps1|vbs|dll|jar|apk|lnk)$/i;
-async function inspectZip(file) {
-  const fail = (why) => ({ ok: false, why });
-  const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer()), dv = new DataView(tail.buffer);
-  let p = tail.length - 22; while (p >= 0 && dv.getUint32(p, true) !== 0x06054B50) p--;
-  if (p < 0) return fail("está dañado o incompleto");
-  const total = dv.getUint16(p + 10, true), cdSize = dv.getUint32(p + 12, true), cdOff = dv.getUint32(p + 16, true);
-  if (total === 0xFFFF || cdSize === 0xFFFFFFFF || cdOff === 0xFFFFFFFF) return fail("es ZIP64; crea un ZIP normal");
-  if (!total || total > 3000 || cdOff + cdSize > file.size) return fail(total > 3000 ? "tiene demasiados archivos (máx. 3000)" : "está dañado");
-  const cd = new Uint8Array(await file.slice(cdOff, cdOff + cdSize).arrayBuffer()), cv = new DataView(cd.buffer), dec = new TextDecoder("utf-8");
-  let o = 0, html = 0, css = 0, js = 0, n = 0, bytes = 0, index = false;
-  while (o + 46 <= cd.length && cv.getUint32(o, true) === 0x02014B50) {
-    const flags = cv.getUint16(o + 8, true), usize = cv.getUint32(o + 24, true), nl = cv.getUint16(o + 28, true), el = cv.getUint16(o + 30, true), cl = cv.getUint16(o + 32, true);
-    const name = dec.decode(cd.subarray(o + 46, o + 46 + nl)).replace(/\\/g, "/"); o += 46 + nl + el + cl;
-    if (flags & 1) return fail("tiene contraseña y no se puede verificar");
-    if (name.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(name) || /^[A-Za-z]:/.test(name)) return fail("trae rutas no seguras");
-    if (name.endsWith("/") || name.startsWith("__MACOSX/") || name.endsWith(".DS_Store")) continue;
-    n++; bytes += usize;
-    if (ZIP_BAD.test(name)) return fail("contiene un archivo ejecutable (" + name.split("/").pop() + ")");
-    const e = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
-    if (e === "html" || e === "htm") { html++; if (/(^|\/)index\.html?$/i.test(name) && name.split("/").length <= 2) index = true; }
-    else if (e === "css") css++; else if (e === "js" || e === "mjs") js++;
-  }
-  if (bytes > 300 * 1048576) return fail("pesa demasiado al descomprimirse (máx. 300 MB)");
-  if (!html) return fail("no contiene ningún archivo HTML");
-  return { ok: true, index, info: [html + " HTML", css && css + " CSS", js && js + " JS"].filter(Boolean).join(" · ") };
-}
+const zipMod = () => import("./zip.js?v=42");                  // herramientas de ZIP: se descargan solo al usarlas
 async function setFile(file) {
   if (!file) return;
   if (!OKEXT.includes(ext(file.name))) return toast("Formatos permitidos: Word, Excel, PowerPoint, .jpg, .png, .mp3, .mp4 y .zip (web)");
@@ -378,7 +422,7 @@ async function setFile(file) {
   if (!(await sniff(file))) { picked = null; $("file").value = ""; return toast("El contenido no coincide con su extensión. Archivo rechazado."); }
   let zi = "";
   if (ext(file.name) === "zip") {
-    const r = await inspectZip(file).catch(() => ({ ok: false, why: "no se pudo leer" }));
+    const r = await zipMod().then((m) => m.inspectZip(file)).catch(() => ({ ok: false, why: "no se pudo leer" }));
     if (!r.ok) { picked = null; pickedZip = ""; $("file").value = ""; $("drop").classList.remove("picked"); $("dropText").textContent = "Arrastra aquí tu archivo o toca para elegirlo"; return toast("ZIP rechazado: " + r.why); }
     zi = r.info; toast("ZIP verificado: " + r.info + (r.index ? "" : " (sin index.html en la raíz)"));
   }
@@ -521,6 +565,8 @@ $("docForm").addEventListener("submit", async (e) => {
 $("grid").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const d = docs.find((x) => x.id === b.dataset.id); if (!d) return;
+  if (b.dataset.act === "fav") return toggleFav(d, b);
+  if (b.dataset.act === "qr") return openQR(d);
   if (b.dataset.act === "view") return openPreview(d);
   if (b.dataset.act === "copy") return copyLink(d);
   if (!isAdmin) return;
@@ -575,7 +621,7 @@ load();
    ===================================================================== */
 
 /* =====================================================================
-   EFECTOS VISUALES (luz, inclinación 3D y partículas)
+   EFECTOS VISUALES (luz e inclinación 3D)
    ===================================================================== */
 const heroEl = document.querySelector(".top");
 heroEl.addEventListener("pointermove", (e) => {            // luz que sigue al dedo / cursor
@@ -592,52 +638,25 @@ $("grid").addEventListener("pointerout", (e) => {
   const c = e.target.closest(".card");
   if (c && !c.contains(e.relatedTarget)) { c.style.setProperty("--rx", "0deg"); c.style.setProperty("--ry", "0deg"); }
 });
-(function particles() {                                    // partículas de colores en el encabezado
-  const cv = $("fx"), ctx = cv.getContext("2d"), cols = ["#5B93FF", "#3DDC84", "#FF8A5C", "#9FB4D6"];
-  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-  let W, H, ps = [];
-  const size = () => {
-    W = cv.width = cv.offsetWidth; H = cv.height = cv.offsetHeight;
-    ps = Array.from({ length: Math.min(60, W / 12) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.8 + .4,
-      vx: (Math.random() - .5) * .25, vy: -Math.random() * .35 - .05, c: cols[Math.random() * 4 | 0] }));
-  };
-  size(); addEventListener("resize", size);
-  (function tick() {
-    ctx.clearRect(0, 0, W, H);
-    for (const p of ps) {
-      p.x += p.vx; p.y += p.vy; if (p.y < -5) { p.y = H + 5; p.x = Math.random() * W; }
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fillStyle = ctx.shadowColor = p.c; ctx.shadowBlur = 8; ctx.fill();
-    }
-    requestAnimationFrame(tick);
-  })();
-})();
 
 /* =====================================================================
    DESCARGA CON ANIMACIÓN (sin abrir otra pantalla): el botón se llena
    mientras baja el archivo y luego se guarda con su nombre original.
    ===================================================================== */
-// Un personaje distinto por tipo de archivo (se dibujan con SVG y se animan con CSS)
-const CHARS = {
-  ppt: `<svg class="ch" viewBox="0 0 56 64"><g class="wb"><circle cx="24" cy="13" r="6" fill="currentColor"/><path d="M24 20v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M24 25l11-9" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><rect x="30" y="1" width="24" height="16" rx="2" fill="currentColor"/><path d="M34 6h10M34 11h16" class="sv-s" stroke-width="2" stroke-linecap="round"/><g class="leg"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g><g class="leg r"><path d="M24 37v17" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></g></g></svg>`,
-  word: `<svg class="ch" viewBox="0 0 56 56"><g class="wr"><path d="M8 48l3-11L38 10l8 8-27 27z" fill="currentColor"/><path d="M8 48l3-11 8 8z" class="sv-f" opacity=".55"/><path d="M40 8l4-4 8 8-4 4z" fill="currentColor" opacity=".6"/></g></svg>`,
-  excel: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><text x="24" y="33" text-anchor="middle" font-size="28" font-weight="800" font-family="sans-serif" class="sv-f">\u03A3</text></g></svg>`
-};
-Object.assign(CHARS, {
-  audio: `<svg class="ch" viewBox="0 0 48 48"><g class="hopn"><path d="M18 36V12l18-4v24" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="36" r="6" fill="currentColor"/><circle cx="32" cy="32" r="6" fill="currentColor"/></g></svg>`,
-  img: `<svg class="ch" viewBox="0 0 56 48"><g class="cam"><rect x="4" y="12" width="48" height="30" rx="6" fill="currentColor"/><rect x="18" y="6" width="14" height="8" rx="2" fill="currentColor"/><circle cx="28" cy="27" r="10" class="sv-f"/><circle cx="28" cy="27" r="6" fill="currentColor"/></g><circle class="flash" cx="46" cy="19" r="3.2" fill="#fff"/></svg>`,
-  video: `<svg class="ch" viewBox="0 0 48 48"><g class="ro"><circle cx="24" cy="24" r="21" fill="currentColor"/><circle cx="24" cy="12" r="5" class="sv-f"/><circle cx="35" cy="30" r="5" class="sv-f"/><circle cx="13" cy="30" r="5" class="sv-f"/><circle cx="24" cy="24" r="3" class="sv-f"/></g></svg>`
-});
-CHARS.web = `<svg class="ch" viewBox="0 0 48 48"><g class="hopn"><rect x="4" y="8" width="40" height="32" rx="7" fill="currentColor"/><path class="sv-s" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="M19 19l-6 5 6 5M29 19l6 5-6 5M26 17l-4 14"/></g></svg>`;
 const SAYS = { web: "Empaquetando tu sitio web…",  ppt: "Descargando tu presentación…", word: "Escribiendo tu documento…", excel: "Calculando tu hoja de cálculo…", audio: "Descargando tu audio…", img: "Revelando tu imagen…", video: "Cargando tu video…" };
 
 /* Tarjeta de descarga: pequeña, flotante y del color de cada tipo de archivo */
 const hud = (() => {
   const el = document.createElement("div"); el.id = "dlHud"; el.className = "dlhud"; el.setAttribute("role", "status"); el.setAttribute("aria-live", "polite");
   el.innerHTML = '<div class="dh-ic"></div><div class="dh-main"><div class="dh-top"><b class="dh-name"></b><span class="dh-pct">0%</span></div><div class="dh-bar"><i></i></div><div class="dh-sub"><span class="dh-msg"></span><span class="dh-size"></span></div></div>';
+  const snd = document.createElement("button"); snd.type = "button"; snd.className = "dh-snd"; snd.setAttribute("aria-label", "Activar o silenciar sonidos"); el.append(snd);
+  const paintSnd = () => { snd.dataset.on = SFX.on; snd.title = SFX.on ? "Sonidos activados" : "Sonidos silenciados"; };
+  snd.addEventListener("click", (e) => { e.stopPropagation(); SFX.toggle(); paintSnd(); dispatchEvent(new Event("sfxchange")); });
+  addEventListener("sfxchange", paintSnd);
   document.body.append(el);
   const q = (s2) => el.querySelector(s2); let tm = 0;
   return {
-    open(kind, name, msg, icon) { clearTimeout(tm); el.dataset.k = kind; el.classList.remove("done"); q(".dh-ic").innerHTML = icon; q(".dh-name").textContent = name; q(".dh-msg").textContent = msg; q(".dh-size").textContent = ""; this.set(0); el.classList.add("on"); },
+    open(kind, name, msg, icon) { clearTimeout(tm); el.dataset.k = kind; el.classList.remove("done"); q(".dh-ic").innerHTML = icon; q(".dh-name").textContent = name; q(".dh-msg").textContent = msg; q(".dh-size").textContent = ""; this.set(0); paintSnd(); el.classList.add("on"); },
     set(p) { el.style.setProperty("--p", (p / 100).toFixed(3)); q(".dh-pct").textContent = Math.round(p) + "%"; },
     size(got, total) { q(".dh-size").textContent = total ? fmtSize(got) + " / " + fmtSize(total) : fmtSize(got); },
     msg(t) { q(".dh-msg").textContent = t; },
@@ -654,9 +673,8 @@ $("grid").addEventListener("click", async (e) => {
   askNotif();
   const lbl = a.querySelector(".lbl"), fill = a.querySelector(".fill"), card = a.closest(".card"), t0 = Date.now();
   const kind = ["excel", "word", "audio", "img", "video", "web"].find((k) => card.classList.contains(k)) || "ppt";
-  let real = 8, shown = 8; const MIN = 2600;      // el personaje tarda al menos 2.6 s en cruzar, aunque el archivo baje al instante
+  let real = 8, shown = 8; const MIN = 2600;      // la barra tarda al menos 2.6 s en llenarse, aunque el archivo baje al instante
   const prog = (p) => { shown = p; fill.style.width = p + "%"; a.style.setProperty("--p", p / 100); hud.set(p); };
-  a.querySelector(".walk").innerHTML = CHARS[kind];
   hud.open(kind, doc ? doc.title : a.getAttribute("download"), SAYS[kind], sheetIcon((doc && TYPES[doc.ext]) || TYPES.pptx));
   SFX.play("start"); a.classList.add("busy"); lbl.textContent = SAYS[kind]; prog(8);
   const timer = setInterval(() => prog(Math.max(shown, Math.min(real, 8 + Math.min(1, (Date.now() - t0) / MIN) * 92))), 70);
@@ -676,7 +694,7 @@ $("grid").addEventListener("click", async (e) => {
     const url = URL.createObjectURL(blob), s = document.createElement("a");
     s.href = url; s.download = a.getAttribute("download"); document.body.append(s); s.click(); s.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    a.classList.add("done"); lbl.textContent = "¡Descargado!"; hud.done("✓ ¡Listo! Búscalo en tus descargas"); if (doc) track("/descarga/" + doc.id, doc.title, true);
+    a.classList.add("done"); lbl.textContent = "¡Descargado!"; hud.done("✓ ¡Listo! Búscalo en tus descargas"); if (doc) markGot(doc.id); if (doc) track("/descarga/" + doc.id, doc.title, true);
     SFX.play("success"); const rc = a.getBoundingClientRect(); burst(rc.left + rc.width / 2, rc.top + 10, 80);
     notify("Descarga completa", a.getAttribute("download"));
   } catch { clearInterval(timer); hud.close(); if (key) toast("No se pudo abrir el archivo protegido"); else if (a.href.startsWith(RAW)) window.open(a.href, "_blank", "noopener,noreferrer"); }      // si algo falla, abre el archivo de forma normal
@@ -766,12 +784,7 @@ $("grid").addEventListener("pointerover", (e) => {              // tic suave al 
   const c = e.target.closest(".card"); if (c && !c.contains(e.relatedTarget)) SFX.play("tick");
 });
 
-// Botón para silenciar / activar los sonidos
-const sfxBtn = document.createElement("button");
-sfxBtn.type = "button"; sfxBtn.className = "sfx"; sfxBtn.setAttribute("aria-label", "Activar o silenciar sonidos");
-const paintSfx = () => { sfxBtn.dataset.on = SFX.on; sfxBtn.title = SFX.on ? "Sonidos activados" : "Sonidos silenciados"; };
-sfxBtn.addEventListener("click", () => { SFX.toggle(); paintSfx(); });
-paintSfx(); document.body.append(sfxBtn);
+
 
 /* =====================================================================
    MINIJUEGO "ATRAPA LOS ARCHIVOS" (juego.html) — botón abajo a la izquierda
@@ -780,7 +793,7 @@ const gameBtn = document.createElement("button");
 gameBtn.type = "button"; gameBtn.className = "gamefab"; gameBtn.textContent = "Jugar"; gameBtn.title = "Jugar: Atrapa los archivos"; gameBtn.setAttribute("aria-label", "Jugar: Atrapa los archivos");
 const gameOv = document.createElement("div"); gameOv.className = "gameov"; gameOv.innerHTML = '<iframe title="Atrapa los archivos" allow="autoplay" referrerpolicy="no-referrer"></iframe>';
 const gameFrame = gameOv.querySelector("iframe");
-function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=33"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
+function openGame() { SFX.play("pick"); gameFrame.src = "juego.html?v=42"; gameOv.classList.add("on"); document.body.style.overflow = "hidden"; }
 function closeGame() { gameOv.classList.remove("on"); gameFrame.src = "about:blank"; document.body.style.overflow = ""; }
 gameBtn.addEventListener("click", openGame);
 addEventListener("message", (e) => { if (e.origin === location.origin && e.source === gameFrame.contentWindow && e.data === "close-game") closeGame(); });          // el botón ✕ del juego avisa aquí
@@ -814,7 +827,15 @@ async function notify(title, body) {
    · sw.js las hace posibles (service worker). El permiso se pide UNA vez,
      la primera vez que tocas "Descargar".
    ===================================================================== */
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;      // si ya estaba controlada, un cambio significa "hay versión nueva"
+  navigator.serviceWorker.register("sw.js").then((reg) => {
+    const check = () => reg.update().catch(() => {}); let hidAt = 0;
+    setInterval(check, 30 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 5 * 60 * 1000) check(); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdate(); });
+}
 function askNotif() {
   if (!("Notification" in window) || !("serviceWorker" in navigator) || Notification.permission !== "default") return;
   try { if (localStorage.getItem("notif_asked")) return; localStorage.setItem("notif_asked", "1"); } catch {}
@@ -927,7 +948,8 @@ async function openPreview(d) {
       node = document.createElement(d.ext === "mp3" ? "audio" : d.ext === "mp4" ? "video" : "img");
       if (node.tagName === "IMG") node.alt = d.title; else { node.controls = true; node.preload = "metadata"; if (node.tagName === "VIDEO") node.playsInline = true; }
       node.src = viewUrl;
-    } else if (["docx", "xlsx", "pptx"].includes(d.ext)) node = (await officePreview(d.ext, buf)) || vmsg("Este documento no tiene texto para mostrar.");
+    } else if (d.ext === "zip") node = await (await zipMod()).zipPreview(buf, { vmsg, fmtSize });
+    else if (["docx", "xlsx", "pptx"].includes(d.ext)) node = (await officePreview(d.ext, buf)) || vmsg("Este documento no tiene texto para mostrar.");
     else node = vmsg("Los formatos antiguos (.doc, .xls, .ppt) no tienen vista previa. Puedes descargarlo.");
     body.replaceChildren(node); track("/vista/" + d.id, d.title, true);
   } catch { body.replaceChildren(vmsg("No se pudo cargar la vista previa.")); }
@@ -951,7 +973,7 @@ async function openPreview(d) {
    ===================================================================== */
 const STATS_ON = /^[a-z0-9-]{2,40}$/.test(CONFIG.stats);
 function refSource() {                                    // de dónde llegó: etiqueta del enlace compartido o la página anterior
-  const tag = { wa: "WhatsApp", mail: "Correo", link: "Enlace copiado" }[new URLSearchParams(location.search).get("s")];
+  const tag = { wa: "WhatsApp", mail: "Correo", link: "Enlace copiado", qr: "Código QR" }[new URLSearchParams(location.search).get("s")];
   return tag || document.referrer || "";
 }
 function track(path, title, event) {
@@ -963,7 +985,7 @@ function track(path, title, event) {
 }
 setTimeout(() => { track(location.pathname, document.title); if (location.search) history.replaceState(null, "", location.pathname + location.hash); }, 1500);
 if (STATS_ON) {
-  $("ftPriv1").textContent = "No hay cuentas ni cookies de seguimiento. En tu dispositivo solo se guardan preferencias como el sonido o tu récord del juego.";
+  $("ftPriv1").textContent = "No hay cuentas ni cookies de seguimiento. En tu dispositivo solo se guardan preferencias como el sonido, tu récord del juego, tus favoritos y qué archivos ya descargaste.";
   $("ftStats").hidden = false;
 }
 
@@ -1040,7 +1062,6 @@ $("catChips").addEventListener("click", (e) => { const b = e.target.closest(".ch
   }
 }
 
-startBg();                                  // fondo animado (se queda quieto con "reducir movimiento")
 
 /* =====================================================================
    CONTRASEÑAS DE ARCHIVOS PROTEGIDOS: ver / cambiar (solo administrador)
@@ -1064,7 +1085,7 @@ $("forgetBtn").addEventListener("click", () => { if (!editing) return; vaultDel(
 
 /* ===== Efectos extra (v29): vibración suave, volver arriba y aparición al bajar ===== */
 document.addEventListener("pointerdown", (e) => {             // vibración corta al tocar botones (si el sonido está activo)
-  if (navigator.vibrate && SFX.on && e.target.closest && e.target.closest(".btn,.chip,.dl,.mini,.sfx,.gamefab,.totop")) navigator.vibrate(8);
+  if (navigator.vibrate && SFX.on && e.target.closest && e.target.closest(".btn,.chip,.dl,.mini,.fav,.dh-snd,.gamefab,.totop")) navigator.vibrate(8);
 }, { passive: true });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 addEventListener("scroll", () => $("toTop").classList.toggle("show", scrollY > 700), { passive: true });
@@ -1082,3 +1103,176 @@ if (matchMedia("(hover:hover) and (pointer:fine)").matches) $("grid").addEventLi
   const c = e.target.closest && e.target.closest(".card"); if (!c) return; const r = c.getBoundingClientRect();
   c.style.setProperty("--mx", (e.clientX - r.left) + "px"); c.style.setProperty("--my", (e.clientY - r.top) + "px");
 }, { passive: true });
+
+/* =====================================================================
+   v36 · CÓDIGO QR por archivo · DESCARGAR VARIOS en un ZIP · INSTALAR la app
+   ===================================================================== */
+const NS_SVG = "http://www.w3.org/2000/svg";
+async function openQR(d) {
+  const url = shareUrl(d, "qr"), dlg = $("viewDlg"), body = $("viewBody");
+  let qr, qrPath; try { const m = await import("./qr.js?v=42"); qr = m.makeQR(url); qrPath = m.qrPath; } catch { return toast("No se pudo crear el código QR"); }
+  closeView(); $("viewTitle").textContent = "Código QR";
+  const n = qr.size + 8, box = document.createElement("div"); box.className = "qrbox";
+  const svg = document.createElementNS(NS_SVG, "svg"); svg.setAttribute("viewBox", `0 0 ${n} ${n}`); svg.setAttribute("shape-rendering", "crispEdges"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Código QR de " + d.title);
+  const bg = document.createElementNS(NS_SVG, "rect"); bg.setAttribute("width", n); bg.setAttribute("height", n); bg.setAttribute("fill", "#fff");
+  const path = document.createElementNS(NS_SVG, "path"); path.setAttribute("d", qrPath(qr)); path.setAttribute("fill", "#0B111B");
+  svg.append(bg, path); box.append(svg);
+  const cap = document.createElement("p"); cap.className = "qrcap"; cap.textContent = d.title;
+  const hint = document.createElement("p"); hint.className = "qrhint"; hint.textContent = "Escanéalo con la cámara de otro teléfono para abrir este archivo.";
+  const acts = document.createElement("div"); acts.className = "qracts";
+  const bPng = document.createElement("button"); bPng.type = "button"; bPng.className = "btn primary"; bPng.textContent = "Descargar imagen";
+  const bCopy = document.createElement("button"); bCopy.type = "button"; bCopy.className = "btn ghost"; bCopy.textContent = "Copiar enlace";
+  bPng.onclick = () => {
+    const s = 12, c = document.createElement("canvas"); c.width = c.height = n * s; const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#0B111B";
+    for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.get(x, y)) g.fillRect((x + 4) * s, (y + 4) * s, s, s);
+    c.toBlob((bl) => { if (!bl) return; const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = "qr-" + (norm(d.title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "archivo") + ".png"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Imagen del QR descargada"); }, "image/png");
+  };
+  bCopy.onclick = () => copyLink(d);
+  acts.append(bPng, bCopy); body.append(box, cap, hint, acts); dlg.showModal(); SFX.play("pick"); track("/qr/" + d.id, d.title, true);
+}
+
+/* --- modo "Seleccionar": elige varios y bájalos juntos --- */
+const selBar = document.createElement("div"); selBar.id = "selBar"; selBar.className = "selbar";
+selBar.innerHTML = '<span class="sb-n"></span><button type="button" class="btn ghost sb-all">Todos</button><button type="button" class="btn primary sb-go">Descargar ZIP</button><button type="button" class="sb-x" aria-label="Cancelar selección">×</button>';
+document.body.append(selBar);
+function paintSelBar() {
+  const picks = docs.filter((d) => sel.has(d.id) && visible(d)), tot = picks.reduce((a, d) => a + d.size, 0);
+  const nEl = selBar.querySelector(".sb-n"); nEl.replaceChildren();
+  const l1 = document.createElement("b"), l2 = document.createElement("small");
+  l1.textContent = picks.length ? picks.length + (picks.length > 1 ? " elegidos" : " elegido") : "Toca las tarjetas"; l2.textContent = picks.length ? fmtSize(tot) : "para elegir";
+  nEl.append(l1, l2);
+  selBar.querySelector(".sb-go").disabled = !picks.length;
+}
+function setSelecting(on) {
+  selecting = on; document.body.classList.toggle("selecting", on); $("selBtn").textContent = on ? "Cancelar" : "Elegir"; $("selBtn").classList.toggle("on", on);
+  if (!on) { sel.clear(); document.querySelectorAll(".card.picked").forEach((c) => c.classList.remove("picked")); }
+  selBar.classList.toggle("on", on); paintSelBar();
+}
+$("selBtn").addEventListener("click", () => { SFX.play("pick"); setSelecting(!selecting); });
+selBar.querySelector(".sb-x").addEventListener("click", () => setSelecting(false));
+selBar.querySelector(".sb-all").addEventListener("click", () => {
+  const shown = [...document.querySelectorAll("#grid .card")].map((c) => c.dataset.card), all = shown.every((id) => sel.has(id));
+  shown.forEach((id) => { if (all) sel.delete(id); else sel.add(id); });
+  document.querySelectorAll("#grid .card").forEach((c) => c.classList.toggle("picked", sel.has(c.dataset.card))); paintSelBar(); SFX.play("pick");
+});
+$("grid").addEventListener("click", (e) => {                 // en modo selección, tocar una tarjeta la marca (y no hace nada más)
+  if (!selecting) return;
+  const card = e.target.closest(".card"); e.preventDefault(); e.stopPropagation(); if (!card) return;
+  const id = card.dataset.card; if (sel.has(id)) sel.delete(id); else sel.add(id);
+  card.classList.toggle("picked", sel.has(id)); paintSelBar(); SFX.play("pick");
+}, true);
+selBar.querySelector(".sb-go").addEventListener("click", async () => {
+  const picks = docs.filter((d) => sel.has(d.id) && visible(d)), open = picks.filter((d) => !d.lock), locked = picks.length - open.length;
+  if (!open.length) return toast(picks.length ? "Los archivos protegidos se descargan uno por uno" : "Elige al menos un archivo");
+  const total = open.reduce((a, d) => a + d.size, 0);
+  if (total > 200 * 1048576) return toast("La selección supera 200 MB; elige menos archivos");
+  const go = selBar.querySelector(".sb-go"); go.disabled = true;
+  hud.open("web", "Tu selección (" + open.length + ")", "Reuniendo archivos…", sheetIcon(TYPES.zip));
+  try {
+    const files = [], used = new Set(); let done = 0;
+    for (const d of open) {
+      const res = await fetch(RAW + encodeURI(d.path)); if (!res.ok) throw new Error("red");
+      const data = new Uint8Array(await res.arrayBuffer());
+      const base = d.fileName.replace(/[\\/:*?"<>|]/g, "_"), dot = base.lastIndexOf(".");
+      let nm = base, i = 2; while (used.has(nm.toLowerCase())) { nm = dot > 0 ? base.slice(0, dot) + " (" + i + ")" + base.slice(dot) : base + " (" + i + ")"; i++; }
+      used.add(nm.toLowerCase()); files.push({ name: nm, data });
+      done += d.size; hud.set(Math.min(90, (done / total) * 90)); hud.size(done, total);
+    }
+    hud.msg("Empaquetando…"); await new Promise((r) => setTimeout(r, 40));
+    const blob = (await zipMod()).buildZip(files); hud.set(97);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "biblioteca-" + new Date().toISOString().slice(0, 10) + ".zip";
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    hud.done("✓ ¡Listo! ZIP con " + open.length + " archivo" + (open.length > 1 ? "s" : "")); open.forEach((d) => markGot(d.id));
+    SFX.play("success"); burst(innerWidth / 2, innerHeight / 2.5, 60); track("/descarga-zip", "Descarga múltiple (" + open.length + ")", true);
+    if (locked) setTimeout(() => toast(locked + " protegido" + (locked > 1 ? "s" : "") + " no se incluyó: descárgalo por separado"), 800);
+    setSelecting(false);
+  } catch { hud.close(); toast("No se pudo crear el ZIP. Revisa tu conexión e inténtalo de nuevo."); }
+  go.disabled = false;
+});
+
+/* --- botón "Instalar app" (Android/PC con el aviso del navegador; iPhone con instrucciones) --- */
+let deferredInstall = null;
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const showInstall = () => { if (!isStandalone()) $("installBtn").hidden = false; };
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; showInstall(); });
+addEventListener("appinstalled", () => { deferredInstall = null; $("installBtn").hidden = true; toast("App instalada. Búscala en tu pantalla de inicio"); });
+if (/iphone|ipad|ipod/i.test(navigator.userAgent)) showInstall();
+$("installBtn").addEventListener("click", async () => {
+  if (deferredInstall) { deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch {} deferredInstall = null; $("installBtn").hidden = true; return; }
+  closeView(); $("viewTitle").textContent = "Instalar la app";
+  const ol = document.createElement("ol"); ol.className = "inst";
+  ["Toca el botón Compartir de Safari (el cuadro con la flecha hacia arriba).", "Elige «Añadir a pantalla de inicio».", "Toca «Añadir». ¡Listo, ya la tienes como app!"].forEach((t) => { const li = document.createElement("li"); li.textContent = t; ol.append(li); });
+  $("viewBody").append(ol); $("viewDlg").showModal();
+});
+
+/* =====================================================================
+   v37 · TEMA DE COLOR (parte 1): rueda de color que cambia acentos, brillos y fondo
+   ===================================================================== */
+const THEME_DEF = { h: 219, s: 1, d: "normal", m: "contrast", a: false }, DEPTH_K = { deep: 0.5, normal: 1, soft: 1.65 }, HARM = ["contrast", "soft", "mono"];
+const autoPick = () => { const hr = new Date().getHours();      // mañana · tarde · atardecer · noche
+  return hr >= 5 && hr < 11 ? { h: 200, s: 0.85, d: "soft", m: "soft" } : hr >= 11 && hr < 17 ? { h: 30, s: 1, d: "normal", m: "contrast" } : hr >= 17 && hr < 21 ? { h: 285, s: 0.9, d: "normal", m: "soft" } : { h: 235, s: 0.95, d: "deep", m: "mono" }; };
+const theme = (() => { const t = lsRead("theme_v1", null); return t && Number.isFinite(t.h) && Number.isFinite(t.s) ? { h: ((t.h % 360) + 360) % 360, s: Math.min(1, Math.max(0, t.s)), d: t.d in DEPTH_K ? t.d : "normal", m: HARM.includes(t.m) ? t.m : "contrast", a: t.a === true } : { ...THEME_DEF }; })();
+const hslHex = (h, s, l) => { s /= 100; l /= 100; const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return "#" + [f(0), f(8), f(4)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join(""); };
+function applyTheme(save) {
+  const r = document.documentElement.style; r.setProperty("--h", theme.h.toFixed(1)); r.setProperty("--s", theme.s.toFixed(3)); document.documentElement.dataset.depth = theme.d; document.documentElement.dataset.harm = theme.m;
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute("content", hslHex(theme.h, theme.s * 52, 5 * DEPTH_K[theme.d]));
+  if (save) lsSave("theme_v1", theme);
+  dispatchEvent(new Event("themechange"));
+}
+const setTheme = (t) => Object.assign(theme, t);
+if (theme.a) setTheme({ ...autoPick(), a: true });
+applyTheme(false);
+/* (el panel de color —rueda, temas, armonía— está en theme.js y se descarga al abrir "Personalizar") */
+let themeUI = null;
+$("themeBtn").addEventListener("click", async () => {
+  try { if (!themeUI) themeUI = (await import("./theme.js?v=42")).initThemeUI({ $, theme, setTheme, applyTheme, hslHex, THEME_DEF, autoPick, SFX, toast, burst, getEco: () => ecoPref, setEco: (v) => { ecoPref = v; lsSave("eco_v1", ecoPref); applyEco(); } }); themeUI.open(); }
+  catch { toast("No se pudo abrir el panel. Revisa tu conexión"); }
+});
+setInterval(() => { if (!theme.a) return; const n = autoPick(); if (n.h !== theme.h || n.d !== theme.d || n.m !== theme.m) { setTheme({ ...n, a: true }); applyTheme(true); } }, 300000);
+
+/* =====================================================================
+   v40 · MODO AHORRO: Automático (lo activa solo si el teléfono lo necesita) · Ahorro · Completo
+   ===================================================================== */
+let ecoPref = lsRead("eco_v1", "auto"); if (!["auto", "on", "off"].includes(ecoPref)) ecoPref = "auto";
+let ecoAuto = "", ecoWhy = "";                                // motivo por el que el modo automático se activó
+const ecoOn = () => ecoPref === "on" || (ecoPref === "auto" && !!ecoAuto);
+function applyEco() { document.documentElement.classList.toggle("eco", ecoOn()); paintEco(); dispatchEvent(new Event("ecochange")); }
+function paintEco() {
+  document.querySelectorAll("#ecoSeg button").forEach((b) => b.classList.toggle("on", b.dataset.e === ecoPref));
+  $("ecoHint").textContent = ecoPref === "on" ? "Sin fondo animado, desenfoques ni animaciones: la web gasta menos batería."
+    : ecoPref === "off" ? "Todos los efectos activados."
+    : ecoAuto ? "Ahorro activado automáticamente: " + ecoWhy + "." : "Se activa solo si tu teléfono va justo, tiene poca batería o ahorra datos.";
+}
+const setEcoAuto = (why, quiet) => { if (ecoAuto) return; ecoAuto = why; ecoWhy = why; if (ecoPref === "auto") { applyEco(); if (!quiet) toast("Modo ahorro activado: " + why + ". Puedes cambiarlo en Personalizar"); } else paintEco(); };
+if (ecoPref === "auto") {
+  if (navigator.connection && navigator.connection.saveData) setEcoAuto("tienes activado el ahorro de datos", true);
+  else if (matchMedia("(prefers-reduced-motion: reduce)").matches) setEcoAuto("pediste reducir el movimiento", true);
+  else if (navigator.deviceMemory && navigator.deviceMemory <= 2) setEcoAuto("tu teléfono tiene poca memoria", true);
+}
+if (navigator.getBattery) navigator.getBattery().then((bt) => {
+  const chk = () => { if (!bt.charging && bt.level <= 0.2) setEcoAuto("batería baja (" + Math.round(bt.level * 100) + " %)"); };
+  chk(); bt.addEventListener("levelchange", chk); bt.addEventListener("chargingchange", chk);
+}).catch(() => {});
+setTimeout(() => {                                            // prueba de fluidez: si va por debajo de ~26 cuadros por segundo, activa el ahorro
+  if (ecoPref !== "auto" || ecoAuto || document.hidden) return;
+  let n = 0, hid = false; const t0 = performance.now(), onv = () => { if (document.hidden) hid = true; }; document.addEventListener("visibilitychange", onv);
+  const probe = (now) => {
+    n++; if (now - t0 < 2500 && !hid) return requestAnimationFrame(probe);
+    document.removeEventListener("visibilitychange", onv);
+    if (!hid && n > 5 && (now - t0) / n > 38) setEcoAuto("tu teléfono va justo");
+  };
+  requestAnimationFrame(probe);
+}, 2500);
+applyEco();
+
+/* ===== v42 · aviso de versión nueva y número de versión ===== */
+function showUpdate() {
+  if (document.getElementById("updBar")) return;
+  const bar = document.createElement("div"); bar.id = "updBar"; bar.className = "updbar"; bar.setAttribute("role", "status");
+  const tx = document.createElement("span"); tx.textContent = "Hay una versión nueva de la web";
+  const go = document.createElement("button"); go.type = "button"; go.className = "btn primary"; go.textContent = "Actualizar"; go.onclick = () => location.reload();
+  const no = document.createElement("button"); no.type = "button"; no.className = "ub-x"; no.setAttribute("aria-label", "Más tarde"); no.textContent = "×"; no.onclick = () => bar.remove();
+  bar.append(tx, go, no); document.body.append(bar); SFX.play("pick");
+}
+const appVer = new URL(import.meta.url).searchParams.get("v"); if (appVer && $("verTag")) $("verTag").textContent = " · versión " + appVer;

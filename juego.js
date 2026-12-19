@@ -2,6 +2,7 @@ try { if (self !== top) void top.location.href; } catch (e) { document.documentE
 
 (() => {
 "use strict";
+try { const t = JSON.parse(localStorage.getItem("theme_v1") || "null"); if (t && isFinite(t.h) && isFinite(t.s)) { const r = document.documentElement; r.style.setProperty("--h", String(t.h)); r.style.setProperty("--s", String(t.s)); if (t.d === "deep" || t.d === "soft") r.dataset.depth = t.d; if (t.m === "soft" || t.m === "mono") r.dataset.harm = t.m; } } catch {}   // mismo tema de color que la web
 const $ = (id) => document.getElementById(id), cv = $("cv"), ctx = cv.getContext("2d"), wrap = $("wrap");
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
